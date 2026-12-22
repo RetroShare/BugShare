@@ -1,0 +1,46 @@
+# Qt/qmake build output
+Makefile
+Makefile.*
+*.mk
+*.pro.user
+*.pro.user.*
+
+# Generated Qt sources and object files
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+*.o
+*.obj
+*.a
+*.dll
+*.so
+*.dylib
+*.exe
+obj*
+
+# Local build directories
+debug/
+release/
+temp/
+build/
+out/
+lib/
+
+# IDE and editor files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+
+# Local test/profile data
+bugshare.cfg
+bugshare_*.json
+jira.cfg
+jira_*.json

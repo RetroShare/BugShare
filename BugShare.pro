@@ -1,0 +1,16 @@
+!include("../Common/retroshare_plugin.pri"): error("Could not include file ../Common/retroshare_plugin.pri")
+
+greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
+CONFIG += c++17
+DESTDIR = lib
+TARGET = BugShare
+
+INCLUDEPATH += ../../retroshare-gui/src/retroshare-gui ../../libretroshare/src . $$PWD
+
+SOURCES = BugSharePlugin.cpp gui/BugSharePage.cpp BugShareIssue.cpp BugShareStore.cpp gui/BugShareIssueDialog.cpp gui/BugShareProjectDialog.cpp \
+          services/rsBugShareItems.cpp \
+          services/p3BugShare.cpp
+HEADERS = BugSharePlugin.h gui/BugSharePage.h BugShareIssue.h BugShareStore.h gui/BugShareIssueDialog.h gui/BugShareProjectDialog.h \
+          interface/rsBugShare.h services/rsBugShareItems.h services/p3BugShare.h
+FORMS = gui/BugSharePage.ui gui/BugShareIssueDialog.ui gui/BugShareProjectDialog.ui
+RESOURCES = BugShare_images.qrc

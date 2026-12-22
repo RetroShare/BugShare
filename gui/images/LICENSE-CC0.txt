@@ -1,0 +1,11 @@
+BugShare plugin logo
+================
+
+This logo is dedicated to the public domain under the Creative Commons
+CC0 1.0 Universal dedication.
+
+You may copy, modify, distribute, and use the logo for any purpose without
+permission or attribution, to the extent permitted by law.
+
+CC0 1.0:
+https://creativecommons.org/publicdomain/zero/1.0/
