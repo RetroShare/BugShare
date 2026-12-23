@@ -18,10 +18,11 @@ class BugShareStore
 public:
     BugShareStore();
     QList<BugShareIssue> all() const;
+    bool find(const QString& key, BugShareIssue& issue) const;
     bool add(BugShareIssue issue, QString* error = nullptr);
     bool update(const BugShareIssue& issue, QString* error = nullptr);
     bool remove(const QString& key, QString* error = nullptr);
-    QString nextKey() const;
+    QString nextKey(const QString& projectKey) const;
 private:
     void load();
     bool save(QString* error = nullptr) const;

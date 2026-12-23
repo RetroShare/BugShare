@@ -9,6 +9,74 @@
  * (at your option) any later version.                                         *
  *******************************************************************************/
 #include "BugShareIssue.h"
+#include <QCoreApplication>
+#include <retroshare/rsidentity.h>
+
+namespace
+{
+    const char* const STATUSES[] = {
+        QT_TRANSLATE_NOOP("BugShareIssue", "To do"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "In progress"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "In review"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Done")
+    };
+    const char* const PRIORITIES[] = {
+        QT_TRANSLATE_NOOP("BugShareIssue", "Highest"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "High"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Medium"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Low"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Lowest")
+    };
+    const char* const SEVERITIES[] = {
+        QT_TRANSLATE_NOOP("BugShareIssue", "Critical"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "High"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Medium"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Low")
+    };
+
+    template<size_t N> QStringList toList(const char* const (&values)[N])
+    {
+        QStringList list;
+        for (const char* value : values) list.append(QString::fromLatin1(value));
+        return list;
+    }
+}
+
+const QStringList& BugShareIssue::statuses()
+{
+    static const QStringList list = toList(STATUSES);
+    return list;
+}
+
+const QStringList& BugShareIssue::priorities()
+{
+    static const QStringList list = toList(PRIORITIES);
+    return list;
+}
+
+const QStringList& BugShareIssue::severities()
+{
+    static const QStringList list = toList(SEVERITIES);
+    return list;
+}
+
+QString BugShareIssue::displayName(const QString& value)
+{
+    return QCoreApplication::translate("BugShareIssue", value.toUtf8().constData());
+}
+
+QString BugShareIssue::reporterName() const
+{
+    if (rsIdentity && !reporterId.isEmpty())
+    {
+        RsIdentityDetails details;
+        if (rsIdentity->getIdDetails(RsGxsId(reporterId.toStdString()), details))
+        {
+            return QString::fromUtf8(details.mNickname.c_str());
+        }
+    }
+    return reporter.isEmpty() ? reporterId : reporter;
+}
 
 QJsonObject BugShareIssue::toJson() const
 {
@@ -20,7 +88,9 @@ QJsonObject BugShareIssue::toJson() const
     object["type"] = type;
     object["status"] = status;
     object["priority"] = priority;
+    object["severity"] = severity;
     object["reporter"] = reporter;
+    object["reporterId"] = reporterId;
     object["assignee"] = assignee;
     object["labels"] = labels;
     object["created"] = created;
@@ -36,9 +106,13 @@ BugShareIssue BugShareIssue::fromJson(const QJsonObject& object)
     issue.summary = object["summary"].toString();
     issue.description = object["description"].toString();
     issue.type = object["type"].toString("Bug");
-    issue.status = object["status"].toString("Open");
+    issue.status = object["status"].toString();
+    // Bugs created before the shared status list used "Open"
+    if (issue.status.isEmpty() || issue.status == "Open") issue.status = statuses().first();
     issue.priority = object["priority"].toString("Medium");
+    issue.severity = object["severity"].toString("Medium");
     issue.reporter = object["reporter"].toString();
+    issue.reporterId = object["reporterId"].toString();
     issue.assignee = object["assignee"].toString();
     issue.labels = object["labels"].toString();
     issue.created = object["created"].toString();

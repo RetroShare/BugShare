@@ -27,19 +27,34 @@ QList<BugShareIssue> BugShareStore::all() const
     return mIssues;
 }
 
-QString BugShareStore::nextKey() const
+bool BugShareStore::find(const QString& key, BugShareIssue& issue) const
 {
+    for (const BugShareIssue& candidate : mIssues)
+    {
+        if (candidate.key == key)
+        {
+            issue = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
+QString BugShareStore::nextKey(const QString& projectKey) const
+{
+    const QString prefix = projectKey + "-";
     int number = 0;
     for (const BugShareIssue& issue : mIssues)
     {
+        if (!issue.key.startsWith(prefix)) continue;
         bool ok = false;
-        const int value = issue.key.section('-', 1, 1).toInt(&ok);
+        const int value = issue.key.mid(prefix.size()).toInt(&ok);
         if (ok && value > number)
         {
             number = value;
         }
     }
-    return QString("BUGSHARE-%1").arg(number + 1, 4, 10, QChar('0'));
+    return prefix + QString::number(number + 1);
 }
 
 bool BugShareStore::add(BugShareIssue issue, QString* error)
@@ -49,23 +64,34 @@ bool BugShareStore::add(BugShareIssue issue, QString* error)
         if (error) *error = QObject::tr("Summary is required.");
         return false;
     }
-    issue.key = nextKey();
+    issue.key = nextKey(issue.projectKey);
     issue.created = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     issue.updated = issue.created;
+    const QList<BugShareIssue> previous = mIssues;
     mIssues.append(issue);
-    return save(error);
+    if (save(error)) return true;
+    mIssues = previous;
+    return false;
 }
 
 bool BugShareStore::update(const BugShareIssue& issue, QString* error)
 {
+    if (issue.summary.trimmed().isEmpty())
+    {
+        if (error) *error = QObject::tr("Summary is required.");
+        return false;
+    }
     for (int i = 0; i < mIssues.size(); ++i)
     {
         if (mIssues[i].key == issue.key)
         {
+            const QList<BugShareIssue> previous = mIssues;
             BugShareIssue replacement = issue;
             replacement.updated = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
             mIssues[i] = replacement;
-            return save(error);
+            if (save(error)) return true;
+            mIssues = previous;
+            return false;
         }
     }
     if (error) *error = QObject::tr("The selected issue no longer exists.");
@@ -78,8 +104,11 @@ bool BugShareStore::remove(const QString& key, QString* error)
     {
         if (mIssues[i].key == key)
         {
+            const QList<BugShareIssue> previous = mIssues;
             mIssues.removeAt(i);
-            return save(error);
+            if (save(error)) return true;
+            mIssues = previous;
+            return false;
         }
     }
     if (error) *error = QObject::tr("The selected issue no longer exists.");

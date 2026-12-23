@@ -10,14 +10,19 @@
 #define RETROSHARE_BUGSHARE_PAGE_H
 
 #include <retroshare-gui/mainpage.h>
-#include <QJsonArray>
+#include <QList>
 #include "BugShareIssue.h"
+#include "BugShareStore.h"
 #include "interface/rsBugShare.h"
 
-class QLineEdit; class QTextEdit; class QComboBox; class QTableWidget;
-class BugShareStore;
-class QToolButton;
+class QButtonGroup;
 class QLabel;
+class QLineEdit;
+class QPushButton;
+class QTableWidget;
+class QToolButton;
+class QVBoxLayout;
+class BugShareIssuePanel;
 
 class BugSharePage : public MainPage
 {
@@ -25,30 +30,48 @@ class BugSharePage : public MainPage
 public:
 	explicit BugSharePage(QWidget *parent = nullptr);
 private slots:
+    void createProject();
+    void editProject();
+    void closeProject();
     void newIssue();
-    void saveIssue();
+    bool saveIssue();
     void deleteIssue();
+    void closeIssue();
+    void selectionChanged();
     void refresh();
-    void selectIssue(int row, int column);
 private:
-    BugShareIssue currentIssue() const;
+    enum View { ViewTimeline, ViewBoard, ViewIssues };
+
+    QWidget* createNavigation();
+    QWidget* createContent();
+    void addProjectButton(const rsbugshare::BugShareProject& project);
+    void openProject(int index);
+    void showView(View view);
+    void openIssue(const QString& key);
+    bool leaveIssue();
+    void selectRow(const QString& key);
+    QString activeProjectKey() const;
     void loadProjects();
-    void saveProjects() const;
-    BugShareStore* mStore;
-    QString mSelectedKey;
-    QLineEdit *mSummary, *mFilter, *mAssignee, *mLabels;
-    QTextEdit *mDescription;
-    QComboBox *mType, *mPriority, *mStatus;
-    QTableWidget *mTable;
+    bool saveProjects(QString* error = nullptr) const;
+
+    BugShareStore mStore;
     QList<rsbugshare::BugShareProject> mProjects;
-    QString mActiveProjectKey;
-    QToolButton* mExpandedProject = nullptr;
-    QList<QToolButton*> mExpandedProjectItems;
+    QList<QToolButton*> mProjectButtons; // Same order as mProjects
+    int mActiveProject = -1;
+    View mView = ViewIssues;
+    QString mSelectedKey;
+
+    QVBoxLayout* mProjectListLayout = nullptr;
     QLabel* mProjectHeader = nullptr;
+    QWidget* mProjectActions = nullptr;
+    QButtonGroup* mViewButtons = nullptr;
     QLabel* mViewTitle = nullptr;
+    QLineEdit* mFilter = nullptr;
+    QPushButton* mNewIssue = nullptr;
     QWidget* mEmptyView = nullptr;
-    QToolButton* mBackToProjects = nullptr;
-    QToolButton* mEditProject = nullptr;
+    QWidget* mProjectView = nullptr;
+    QTableWidget* mTable = nullptr;
+    BugShareIssuePanel* mPanel = nullptr;
 };
 
 #endif

@@ -1,0 +1,102 @@
+/*******************************************************************************
+ * BugShareIssuePanel.cpp                                                      *
+ * Copyright (C) 2026 RetroShare Team <retroshare.project@gmail.com>           *
+ * This program is free software: you can redistribute it and/or modify it     *
+ * under the terms of the GNU Affero General Public License as published by    *
+ * the Free Software Foundation, either version 3 of the License, or any later *
+ * version.                                                                     *
+ *******************************************************************************/
+#include "BugShareIssuePanel.h"
+#include "ui_BugShareIssuePanel.h"
+#include <QDateTime>
+#include <QLocale>
+
+namespace
+{
+    QString displayDate(const QString& value)
+    {
+        const QDateTime date = QDateTime::fromString(value, Qt::ISODate);
+        return date.isValid() ? QLocale().toString(date.toLocalTime(), QLocale::ShortFormat) : value;
+    }
+}
+
+BugShareIssuePanel::BugShareIssuePanel(QWidget* parent) : QWidget(parent), mUi(new Ui::BugShareIssuePanel)
+{
+    mUi->setupUi(this);
+    for (const QString& value : BugShareIssue::statuses()) mUi->statusCombo->addItem(BugShareIssue::displayName(value), value);
+    for (const QString& value : BugShareIssue::priorities()) mUi->priorityCombo->addItem(BugShareIssue::displayName(value), value);
+    for (const QString& value : BugShareIssue::severities()) mUi->severityCombo->addItem(BugShareIssue::displayName(value), value);
+
+    connect(mUi->summaryEdit, &QLineEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
+    connect(mUi->assigneeEdit, &QLineEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
+    connect(mUi->labelsEdit, &QLineEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
+    connect(mUi->descriptionEdit, &QPlainTextEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
+    for (QComboBox* combo : {mUi->statusCombo, mUi->priorityCombo, mUi->severityCombo})
+    {
+        connect(combo, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this, &BugShareIssuePanel::updateButtons);
+    }
+    connect(mUi->saveButton, &QPushButton::clicked, this, &BugShareIssuePanel::saveRequested);
+    connect(mUi->deleteButton, &QPushButton::clicked, this, &BugShareIssuePanel::deleteRequested);
+    connect(mUi->closeButton, &QToolButton::clicked, this, &BugShareIssuePanel::closeRequested);
+    updateButtons();
+}
+
+BugShareIssuePanel::~BugShareIssuePanel()
+{
+    delete mUi;
+}
+
+void BugShareIssuePanel::setIssue(const BugShareIssue& issue)
+{
+    mIssue = issue;
+    mUi->keyLabel->setText(issue.key);
+    mUi->summaryEdit->setText(issue.summary);
+    mUi->summaryEdit->setCursorPosition(0);
+    selectValue(mUi->statusCombo, issue.status);
+    selectValue(mUi->priorityCombo, issue.priority);
+    selectValue(mUi->severityCombo, issue.severity);
+    mUi->assigneeEdit->setText(issue.assignee);
+    mUi->labelsEdit->setText(issue.labels);
+    const QString reporter = issue.reporterName();
+    mUi->reporterValue->setText(reporter.isEmpty() ? tr("Not recorded") : reporter);
+    mUi->createdValue->setText(displayDate(issue.created));
+    mUi->updatedValue->setText(displayDate(issue.updated));
+    mUi->descriptionEdit->setPlainText(issue.description);
+    mShown = this->issue().toJson();
+    updateButtons();
+}
+
+BugShareIssue BugShareIssuePanel::issue() const
+{
+    BugShareIssue result = mIssue;
+    result.summary = mUi->summaryEdit->text().trimmed();
+    result.status = mUi->statusCombo->currentData().toString();
+    result.priority = mUi->priorityCombo->currentData().toString();
+    result.severity = mUi->severityCombo->currentData().toString();
+    result.assignee = mUi->assigneeEdit->text().trimmed();
+    result.labels = mUi->labelsEdit->text().trimmed();
+    result.description = mUi->descriptionEdit->toPlainText();
+    return result;
+}
+
+bool BugShareIssuePanel::isModified() const
+{
+    return issue().toJson() != mShown;
+}
+
+void BugShareIssuePanel::updateButtons()
+{
+    mUi->saveButton->setEnabled(isModified());
+}
+
+void BugShareIssuePanel::selectValue(QComboBox* combo, const QString& value)
+{
+    int index = combo->findData(value);
+    if (index < 0)
+    {
+        // Keep a value this version does not know instead of replacing it
+        combo->addItem(BugShareIssue::displayName(value), value);
+        index = combo->count() - 1;
+    }
+    combo->setCurrentIndex(index);
+}

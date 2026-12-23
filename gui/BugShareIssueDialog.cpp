@@ -14,12 +14,32 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, QWidget* par
     mUi->setupUi(this);
     setWindowTitle(tr("Create bug — %1").arg(projectKey));
     mUi->title->setText(tr("Create bug in project %1").arg(projectKey));
-    mUi->priorityCombo->addItems({tr("Highest"), tr("High"), tr("Medium"), tr("Low"), tr("Lowest")});
-    mUi->severityCombo->addItems({tr("Critical"), tr("High"), tr("Medium"), tr("Low")});
+    for (const QString& value : BugShareIssue::priorities()) mUi->priorityCombo->addItem(BugShareIssue::displayName(value), value);
+    for (const QString& value : BugShareIssue::severities()) mUi->severityCombo->addItem(BugShareIssue::displayName(value), value);
+    mUi->priorityCombo->setCurrentIndex(mUi->priorityCombo->findData("Medium"));
+    mUi->severityCombo->setCurrentIndex(mUi->severityCombo->findData("Medium"));
+    mUi->reporterChooser->loadIds(IDCHOOSER_ID_REQUIRED, RsGxsId());
     connect(mUi->cancelButton, &QPushButton::clicked, this, &QDialog::reject);
     connect(mUi->createButton, &QPushButton::clicked, this, [this]() { if (mUi->summaryEdit->text().trimmed().isEmpty()) { QMessageBox::warning(this, tr("Create bug"), tr("Summary is required.")); return; } accept(); });
 }
 BugShareIssue BugShareIssueDialog::issue() const
 {
-    BugShareIssue result; result.projectKey = mProjectKey; result.summary = mUi->summaryEdit->text().trimmed(); result.description = mUi->descriptionEdit->toPlainText(); result.type = "Bug"; result.status = "Open"; result.priority = mUi->priorityCombo->currentText(); result.labels = mUi->labelsEdit->text().trimmed(); result.assignee = mUi->assigneeEdit->text().trimmed(); return result;
+    BugShareIssue result;
+    result.projectKey = mProjectKey;
+    result.summary = mUi->summaryEdit->text().trimmed();
+    result.description = mUi->descriptionEdit->toPlainText();
+    result.type = "Bug";
+    result.status = BugShareIssue::statuses().first();
+    result.priority = mUi->priorityCombo->currentData().toString();
+    result.severity = mUi->severityCombo->currentData().toString();
+    result.labels = mUi->labelsEdit->text().trimmed();
+    result.assignee = mUi->assigneeEdit->text().trimmed();
+    RsGxsId reporter;
+    mUi->reporterChooser->getChosenId(reporter);
+    if (!reporter.isNull())
+    {
+        result.reporterId = QString::fromStdString(reporter.toStdString());
+        result.reporter = result.reporterName();
+    }
+    return result;
 }
