@@ -10,6 +10,7 @@
  *******************************************************************************/
 #pragma once
 
+#include <QDate>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -29,11 +30,16 @@ struct BugShareIssue
     QString assignee;   // Nickname when the bug was assigned, or a name typed in an older version
     QString assigneeId; // GXS identity of the assignee, empty if there is none
     QString labels;
+    QString epicKey;    // Epic the issue belongs to, empty if there is none
+    QDate startDate;    // Invalid if it is not set
+    QDate dueDate;
     QString created;
     QString updated;
 
     QJsonObject toJson() const;
     static BugShareIssue fromJson(const QJsonObject& object);
+
+    bool isEpic() const;
 
     // Current nicknames, or the stored ones if the identity is unknown
     QString reporterName() const;

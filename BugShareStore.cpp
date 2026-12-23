@@ -17,6 +17,18 @@
 #include <QObject>
 #include <retroshare/rsinit.h>
 
+namespace
+{
+    bool isValid(const BugShareIssue& issue, QString* error)
+    {
+        QString problem;
+        if (issue.summary.trimmed().isEmpty()) problem = QObject::tr("Summary is required.");
+        else if (issue.startDate.isValid() && issue.dueDate.isValid() && issue.dueDate < issue.startDate) problem = QObject::tr("The due date is before the start date.");
+        if (error && !problem.isEmpty()) *error = problem;
+        return problem.isEmpty();
+    }
+}
+
 BugShareStore::BugShareStore()
 {
     load();
@@ -59,11 +71,7 @@ QString BugShareStore::nextKey(const QString& projectKey) const
 
 bool BugShareStore::add(BugShareIssue issue, QString* error)
 {
-    if (issue.summary.trimmed().isEmpty())
-    {
-        if (error) *error = QObject::tr("Summary is required.");
-        return false;
-    }
+    if (!isValid(issue, error)) return false;
     issue.key = nextKey(issue.projectKey);
     issue.created = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     issue.updated = issue.created;
@@ -76,11 +84,7 @@ bool BugShareStore::add(BugShareIssue issue, QString* error)
 
 bool BugShareStore::update(const BugShareIssue& issue, QString* error)
 {
-    if (issue.summary.trimmed().isEmpty())
-    {
-        if (error) *error = QObject::tr("Summary is required.");
-        return false;
-    }
+    if (!isValid(issue, error)) return false;
     for (int i = 0; i < mIssues.size(); ++i)
     {
         if (mIssues[i].key == issue.key)
@@ -106,6 +110,11 @@ bool BugShareStore::remove(const QString& key, QString* error)
         {
             const QList<BugShareIssue> previous = mIssues;
             mIssues.removeAt(i);
+            // The key can be used again, so issues of a deleted epic must not keep it
+            for (BugShareIssue& issue : mIssues)
+            {
+                if (issue.epicKey == key) issue.epicKey.clear();
+            }
             if (save(error)) return true;
             mIssues = previous;
             return false;

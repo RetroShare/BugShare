@@ -9,10 +9,13 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Create bugs from a project-specific dialog.
 - Assign bugs to one of your own GXS identities or a contact, found by name or ID, or leave them unassigned.
 - Show the GXS avatars of assignees and reporters.
-- Choose the issue type: Bug, Feature or Task, each with a colored icon.
+- Choose the issue type: Bug, Feature, Task or Epic, each with a colored icon.
 - Track bug summary, description, status, priority, severity, reporter, assignee, and labels.
 - Show labels as colored tags. Every label gets a color, which the user can change.
-- Open a bug beside the Issues list to edit it, change its status, or delete it.
+- Open a bug beside the Issues list or the Board to edit it, change its status, or delete it.
+- Show the issues of a project as cards on the Board and drag them between To do, In progress, In review and Done.
+- Give issues a start and a due date and add them to an epic.
+- Plan on the Timeline in weeks, months or quarters. Drag a bar to change its dates, and see the progress of every epic.
 - Navigate between project Board, Timeline, and Issues views.
 - Filter issues by text and persist local test data in the RetroShare profile.
 - Exchange project and bug data through the plugin's GXS service layer.
@@ -26,12 +29,17 @@ BugShareStore.*              Local issue persistence
 gui/BugSharePage.*           Main BugShare page
 gui/BugShareAssigneeChooser.* Assignee list with own identities and contacts
 gui/BugShareAvatars.*        Avatars of GXS identities
+gui/BugShareBoard.*          Board with a column of cards per status
+gui/BugShareColors.h         Colors that suit the light and dark styles
+gui/BugShareDateChooser.*    Field to pick or clear a date
+gui/BugShareEpicChooser.*    Field to pick the epic of an issue
 gui/BugShareIssueDialog.*    Create-bug dialog and form
 gui/BugShareIssuePanel.*     Bug details, edit and delete panel
 gui/BugShareLabelChooser.*   Field to pick, add and color labels
 gui/BugShareLabels.*         Label colors and drawing of label tags
 gui/BugSharePopup.*          Placement of the chooser popups
 gui/BugShareProjectDialog.*  Create/edit-project dialog and form
+gui/BugShareTimeline.*       Timeline with a bar per issue
 interface/                   BugShare service data types
 services/                    GXS service and serializers
 gui/images/                  Plugin logo, button icons and license information

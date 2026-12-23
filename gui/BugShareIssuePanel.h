@@ -7,18 +7,21 @@
  * version.                                                                     *
  *******************************************************************************/
 #pragma once
+#include <QList>
 #include <QWidget>
 #include "BugShareIssue.h"
 class QComboBox;
 namespace Ui { class BugShareIssuePanel; }
 
-// Shows one bug beside the Issues list and lets the user edit or delete it
+// Shows one bug beside the Issues list or the Board and lets the user edit or delete it
 class BugShareIssuePanel : public QWidget
 {
     Q_OBJECT
 public:
     explicit BugShareIssuePanel(QWidget* parent = nullptr);
     ~BugShareIssuePanel() override;
+    // Epics the issue can belong to. Call this before setIssue().
+    void setEpics(const QList<BugShareIssue>& epics);
     void setIssue(const BugShareIssue& issue);
     BugShareIssue issue() const;
     bool isModified() const;

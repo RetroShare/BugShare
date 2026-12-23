@@ -32,10 +32,12 @@ BugShareIssuePanel::BugShareIssuePanel(QWidget* parent) : QWidget(parent), mUi(n
     connect(mUi->summaryEdit, &QLineEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
     connect(mUi->labelsChooser, &BugShareLabelChooser::labelsChanged, this, &BugShareIssuePanel::updateButtons);
     connect(mUi->descriptionEdit, &QPlainTextEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
-    for (QComboBox* combo : QList<QComboBox*>{mUi->typeCombo, mUi->statusCombo, mUi->priorityCombo, mUi->severityCombo, mUi->assigneeChooser})
+    for (QComboBox* combo : QList<QComboBox*>{mUi->typeCombo, mUi->statusCombo, mUi->priorityCombo, mUi->severityCombo, mUi->assigneeChooser, mUi->epicChooser})
     {
         connect(combo, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this, &BugShareIssuePanel::updateButtons);
     }
+    connect(mUi->startChooser, &BugShareDateChooser::dateChanged, this, &BugShareIssuePanel::updateButtons);
+    connect(mUi->dueChooser, &BugShareDateChooser::dateChanged, this, &BugShareIssuePanel::updateButtons);
     connect(BugShareAvatars::instance(), &BugShareAvatars::loaded, this, [this](const QString& id) { if (id == mIssue.reporterId) updateReporter(); });
     connect(mUi->saveButton, &QPushButton::clicked, this, &BugShareIssuePanel::saveRequested);
     connect(mUi->deleteButton, &QPushButton::clicked, this, &BugShareIssuePanel::deleteRequested);
@@ -46,6 +48,11 @@ BugShareIssuePanel::BugShareIssuePanel(QWidget* parent) : QWidget(parent), mUi(n
 BugShareIssuePanel::~BugShareIssuePanel()
 {
     delete mUi;
+}
+
+void BugShareIssuePanel::setEpics(const QList<BugShareIssue>& epics)
+{
+    mUi->epicChooser->setEpics(epics);
 }
 
 void BugShareIssuePanel::setIssue(const BugShareIssue& issue)
@@ -61,6 +68,9 @@ void BugShareIssuePanel::setIssue(const BugShareIssue& issue)
     mUi->assigneeChooser->setAssignee(issue.assigneeId, issue.assigneeName());
     mUi->assigneeChooser->reload();
     mUi->labelsChooser->setLabels(issue.labels);
+    mUi->epicChooser->setEpicKey(issue.epicKey);
+    mUi->startChooser->setDate(issue.startDate);
+    mUi->dueChooser->setDate(issue.dueDate);
     updateReporter();
     mUi->createdValue->setText(displayDate(issue.created));
     mUi->updatedValue->setText(displayDate(issue.updated));
@@ -81,6 +91,9 @@ BugShareIssue BugShareIssuePanel::issue() const
     // The stored nickname only changes when somebody else is chosen
     if (result.assigneeId.isEmpty() || result.assigneeId != mIssue.assigneeId) result.assignee = mUi->assigneeChooser->assigneeName();
     result.labels = mUi->labelsChooser->labels();
+    result.epicKey = result.isEpic() ? QString() : mUi->epicChooser->epicKey();
+    result.startDate = mUi->startChooser->date();
+    result.dueDate = mUi->dueChooser->date();
     result.description = mUi->descriptionEdit->toPlainText();
     return result;
 }
@@ -101,6 +114,7 @@ void BugShareIssuePanel::updateReporter()
 void BugShareIssuePanel::updateButtons()
 {
     mUi->saveButton->setEnabled(isModified());
+    mUi->epicChooser->setEnabled(!issue().isEpic());
 }
 
 void BugShareIssuePanel::selectValue(QComboBox* combo, const QString& value)

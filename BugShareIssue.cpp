@@ -17,7 +17,8 @@ namespace
     const char* const TYPES[] = {
         QT_TRANSLATE_NOOP("BugShareIssue", "Bug"),
         QT_TRANSLATE_NOOP("BugShareIssue", "Feature"),
-        QT_TRANSLATE_NOOP("BugShareIssue", "Task")
+        QT_TRANSLATE_NOOP("BugShareIssue", "Task"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Epic")
     };
     const char* const STATUSES[] = {
         QT_TRANSLATE_NOOP("BugShareIssue", "To do"),
@@ -95,6 +96,11 @@ QString BugShareIssue::typeIconPath(const QString& type)
     return ":/bugshare/gui/images/type-" + type.toLower() + ".png";
 }
 
+bool BugShareIssue::isEpic() const
+{
+    return type == "Epic";
+}
+
 QString BugShareIssue::reporterName() const
 {
     return identityName(reporterId, reporter);
@@ -121,6 +127,9 @@ QJsonObject BugShareIssue::toJson() const
     object["assignee"] = assignee;
     object["assigneeId"] = assigneeId;
     object["labels"] = labels;
+    object["epicKey"] = epicKey;
+    object["startDate"] = startDate.toString(Qt::ISODate);
+    object["dueDate"] = dueDate.toString(Qt::ISODate);
     object["created"] = created;
     object["updated"] = updated;
     return object;
@@ -144,6 +153,9 @@ BugShareIssue BugShareIssue::fromJson(const QJsonObject& object)
     issue.assignee = object["assignee"].toString();
     issue.assigneeId = object["assigneeId"].toString();
     issue.labels = object["labels"].toString();
+    issue.epicKey = object["epicKey"].toString();
+    issue.startDate = QDate::fromString(object["startDate"].toString(), Qt::ISODate);
+    issue.dueDate = QDate::fromString(object["dueDate"].toString(), Qt::ISODate);
     issue.created = object["created"].toString();
     issue.updated = object["updated"].toString(issue.created);
     return issue;

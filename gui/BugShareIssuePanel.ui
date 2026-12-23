@@ -119,13 +119,43 @@
       <widget class="BugShareLabelChooser" name="labelsChooser"/>
      </item>
      <item row="7" column="0">
+      <widget class="QLabel" name="epicLabel">
+       <property name="text">
+        <string>Epic</string>
+       </property>
+      </widget>
+     </item>
+     <item row="7" column="1">
+      <widget class="BugShareEpicChooser" name="epicChooser"/>
+     </item>
+     <item row="8" column="0">
+      <widget class="QLabel" name="startLabel">
+       <property name="text">
+        <string>Start date</string>
+       </property>
+      </widget>
+     </item>
+     <item row="8" column="1">
+      <widget class="BugShareDateChooser" name="startChooser"/>
+     </item>
+     <item row="9" column="0">
+      <widget class="QLabel" name="dueLabel">
+       <property name="text">
+        <string>Due date</string>
+       </property>
+      </widget>
+     </item>
+     <item row="9" column="1">
+      <widget class="BugShareDateChooser" name="dueChooser"/>
+     </item>
+     <item row="10" column="0">
       <widget class="QLabel" name="reporterLabel">
        <property name="text">
         <string>Reporter</string>
        </property>
       </widget>
      </item>
-     <item row="7" column="1">
+     <item row="10" column="1">
       <layout class="QHBoxLayout" name="reporterLayout" stretch="0,1">
        <item>
         <widget class="QLabel" name="reporterAvatar"/>
@@ -139,28 +169,28 @@
        </item>
       </layout>
      </item>
-     <item row="8" column="0">
+     <item row="11" column="0">
       <widget class="QLabel" name="createdLabel">
        <property name="text">
         <string>Created</string>
        </property>
       </widget>
      </item>
-     <item row="8" column="1">
+     <item row="11" column="1">
       <widget class="QLabel" name="createdValue">
        <property name="textFormat">
         <enum>Qt::PlainText</enum>
        </property>
       </widget>
      </item>
-     <item row="9" column="0">
+     <item row="12" column="0">
       <widget class="QLabel" name="updatedLabel">
        <property name="text">
         <string>Updated</string>
        </property>
       </widget>
      </item>
-     <item row="9" column="1">
+     <item row="12" column="1">
       <widget class="QLabel" name="updatedValue">
        <property name="textFormat">
         <enum>Qt::PlainText</enum>
@@ -220,6 +250,16 @@
    <class>BugShareAssigneeChooser</class>
    <extends>QComboBox</extends>
    <header>gui/BugShareAssigneeChooser.h</header>
+  </customwidget>
+  <customwidget>
+   <class>BugShareEpicChooser</class>
+   <extends>QComboBox</extends>
+   <header>gui/BugShareEpicChooser.h</header>
+  </customwidget>
+  <customwidget>
+   <class>BugShareDateChooser</class>
+   <extends>QComboBox</extends>
+   <header>gui/BugShareDateChooser.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

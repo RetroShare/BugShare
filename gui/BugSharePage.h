@@ -19,10 +19,14 @@ class QButtonGroup;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QScrollArea;
+class QStackedWidget;
 class QTableWidget;
 class QToolButton;
 class QVBoxLayout;
+class BugShareBoard;
 class BugShareIssuePanel;
+class BugShareTimeline;
 
 class BugSharePage : public MainPage
 {
@@ -38,6 +42,8 @@ private slots:
     void deleteIssue();
     void closeIssue();
     void selectionChanged();
+    void moveIssue(const QString& key, const QString& status);
+    void scheduleIssue(const QString& key, const QDate& startDate, const QDate& dueDate);
     void refresh();
     void updateAssignee(const QString& id);
 private:
@@ -48,10 +54,14 @@ private:
     void addProjectButton(const rsbugshare::BugShareProject& project);
     void openProject(int index);
     void showView(View view);
+    void switchIssue(const QString& key);
     void openIssue(const QString& key);
+    void changeIssue(const BugShareIssue& issue);
     bool leaveIssue();
     void selectRow(const QString& key);
+    void fillTable(const QList<BugShareIssue>& issues);
     QString activeProjectKey() const;
+    QList<BugShareIssue> activeEpics() const;
     void loadProjects();
     bool saveProjects(QString* error = nullptr) const;
 
@@ -71,7 +81,11 @@ private:
     QPushButton* mNewIssue = nullptr;
     QWidget* mEmptyView = nullptr;
     QWidget* mProjectView = nullptr;
+    QStackedWidget* mViews = nullptr;
     QTableWidget* mTable = nullptr;
+    BugShareBoard* mBoard = nullptr;
+    BugShareTimeline* mTimeline = nullptr;
+    QScrollArea* mPanelArea = nullptr;
     BugShareIssuePanel* mPanel = nullptr;
 };
 

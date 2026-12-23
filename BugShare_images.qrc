@@ -4,6 +4,7 @@
     <file>gui/images/project-create.png</file>
     <file>gui/images/project-edit.png</file>
     <file>gui/images/type-bug.png</file>
+    <file>gui/images/type-epic.png</file>
     <file>gui/images/type-feature.png</file>
     <file>gui/images/type-task.png</file>
     <file>gui/images/unassigned.png</file>

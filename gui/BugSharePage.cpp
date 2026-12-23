@@ -10,10 +10,12 @@
  *******************************************************************************/
 #include "BugSharePage.h"
 #include "BugShareAvatars.h"
+#include "BugShareBoard.h"
 #include "BugShareIssueDialog.h"
 #include "BugShareIssuePanel.h"
 #include "BugShareLabels.h"
 #include "BugShareProjectDialog.h"
+#include "BugShareTimeline.h"
 #include <QButtonGroup>
 #include <QFile>
 #include <QFrame>
@@ -29,9 +31,12 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTableWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -205,6 +210,10 @@ QWidget* BugSharePage::createContent()
     QVBoxLayout* projectLayout = new QVBoxLayout(mProjectView);
     projectLayout->setContentsMargins(0, 0, 0, 0);
     mViewTitle = new QLabel(mProjectView);
+    QFont titleFont = mViewTitle->font();
+    titleFont.setBold(true);
+    titleFont.setPointSize(18);
+    mViewTitle->setFont(titleFont);
     mFilter = new QLineEdit(mProjectView);
     mFilter->setPlaceholderText(tr("Search issues"));
     connect(mFilter, &QLineEdit::textChanged, this, &BugSharePage::refresh);
@@ -229,16 +238,34 @@ QWidget* BugSharePage::createContent()
     // Queued, because leaving a modified bug opens a message box
     connect(mTable, &QTableWidget::itemSelectionChanged, this, &BugSharePage::selectionChanged, Qt::QueuedConnection);
 
-    mPanel = new BugShareIssuePanel(mProjectView);
-    mPanel->hide();
+    mBoard = new BugShareBoard(mProjectView);
+    connect(mBoard, &BugShareBoard::issueClicked, this, &BugSharePage::switchIssue, Qt::QueuedConnection);
+    connect(mBoard, &BugShareBoard::moveRequested, this, &BugSharePage::moveIssue, Qt::QueuedConnection);
+    mTimeline = new BugShareTimeline(mProjectView);
+    connect(mTimeline, &BugShareTimeline::issueClicked, this, &BugSharePage::switchIssue, Qt::QueuedConnection);
+    connect(mTimeline, &BugShareTimeline::datesChanged, this, &BugSharePage::scheduleIssue, Qt::QueuedConnection);
+    mViews = new QStackedWidget(mProjectView);
+    mViews->addWidget(mTable);
+    mViews->addWidget(mBoard);
+    mViews->addWidget(mTimeline);
+
+    // Scrolls in a low window instead of making the window higher
+    mPanelArea = new QScrollArea(mProjectView);
+    mPanelArea->setFrameShape(QFrame::NoFrame);
+    mPanelArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    mPanelArea->setWidgetResizable(true);
+    mPanel = new BugShareIssuePanel(mPanelArea);
+    mPanelArea->setWidget(mPanel);
+    mPanelArea->setMinimumWidth(mPanel->minimumSizeHint().width() + mPanelArea->verticalScrollBar()->sizeHint().width());
+    mPanelArea->hide();
     connect(mPanel, &BugShareIssuePanel::saveRequested, this, &BugSharePage::saveIssue);
     connect(mPanel, &BugShareIssuePanel::deleteRequested, this, &BugSharePage::deleteIssue);
     connect(mPanel, &BugShareIssuePanel::closeRequested, this, [this]() { if (leaveIssue()) closeIssue(); });
 
     QSplitter* issueSplitter = new QSplitter(Qt::Horizontal, mProjectView);
     issueSplitter->setChildrenCollapsible(false);
-    issueSplitter->addWidget(mTable);
-    issueSplitter->addWidget(mPanel);
+    issueSplitter->addWidget(mViews);
+    issueSplitter->addWidget(mPanelArea);
     issueSplitter->setStretchFactor(0, 1);
     issueSplitter->setStretchFactor(1, 0);
     issueSplitter->setSizes({560, 340});
@@ -320,6 +347,7 @@ void BugSharePage::openProject(int index)
         const QSignalBlocker blocker(mFilter);
         mFilter->clear();
     }
+    mTimeline->showToday();
     showView(ViewIssues);
 }
 
@@ -339,13 +367,20 @@ void BugSharePage::showView(View view)
 {
     mView = view;
     mViewButtons->button(view)->setChecked(true);
-    mFilter->setVisible(view == ViewIssues);
-    if (view != ViewIssues) closeIssue();
     switch (view)
     {
-    case ViewTimeline: mViewTitle->setText(tr("Timeline")); break;
-    case ViewBoard: mViewTitle->setText(tr("Board")); break;
-    case ViewIssues: mViewTitle->setText(tr("Issues")); break;
+    case ViewTimeline:
+        mViewTitle->setText(tr("Timeline"));
+        mViews->setCurrentWidget(mTimeline);
+        break;
+    case ViewBoard:
+        mViewTitle->setText(tr("Board"));
+        mViews->setCurrentWidget(mBoard);
+        break;
+    case ViewIssues:
+        mViewTitle->setText(tr("Issues"));
+        mViews->setCurrentWidget(mTable);
+        break;
     }
     refresh();
     if (view == ViewIssues) mTable->setColumnWidth(2, 260); // Summary
@@ -353,41 +388,48 @@ void BugSharePage::showView(View view)
 
 void BugSharePage::refresh()
 {
-    const QSignalBlocker blocker(mTable);
-    QStringList headers;
-    switch (mView)
-    {
-    case ViewTimeline:
-        headers = QStringList{tr("Bug"), tr("Start"), tr("Status"), tr("Priority"), tr("Progress")};
-        break;
-    case ViewBoard:
-        for (const QString& status : BugShareIssue::statuses()) headers.append(BugShareIssue::displayName(status));
-        break;
-    case ViewIssues:
-        headers = QStringList{tr("Type"), tr("Key"), tr("Summary"), tr("Status"), tr("Priority"), tr("Assignee"), tr("Labels")};
-        break;
-    }
-    mTable->setRowCount(0);
-    mTable->setColumnCount(headers.size());
-    mTable->setHorizontalHeaderLabels(headers);
-    if (mView != ViewIssues) return;
-
     const QString filter = mFilter->text().trimmed();
     const QString projectKey = activeProjectKey();
     QStringList projectLabels;
+    QList<BugShareIssue> projectIssues;
+    QList<BugShareIssue> issues;
+    QStringList found;
     for (const BugShareIssue& issue : mStore.all())
     {
         if (issue.projectKey != projectKey) continue;
+        projectIssues.append(issue);
         for (const QString& label : BugShareLabels::split(issue.labels))
         {
             if (!projectLabels.contains(label, Qt::CaseInsensitive)) projectLabels.append(label);
         }
-        const QString status = BugShareIssue::displayName(issue.status);
-        const QString text = issue.key + " " + issue.summary + " " + status + " " + issue.labels;
+        const QString text = issue.key + " " + issue.summary + " " + BugShareIssue::displayName(issue.status) + " " + issue.labels;
         if (!filter.isEmpty() && !text.contains(filter, Qt::CaseInsensitive)) continue;
+        issues.append(issue);
+        found.append(issue.key);
+    }
+    BugShareLabels::instance()->setKnownLabels(projectLabels);
+    switch (mView)
+    {
+    case ViewTimeline: mTimeline->setIssues(projectIssues, found); break;
+    case ViewBoard: mBoard->setIssues(issues); break;
+    case ViewIssues: fillTable(issues); break;
+    }
+    selectRow(mSelectedKey);
+}
+
+void BugSharePage::fillTable(const QList<BugShareIssue>& issues)
+{
+    const QSignalBlocker blocker(mTable);
+    const QStringList headers = {tr("Type"), tr("Key"), tr("Summary"), tr("Status"), tr("Priority"), tr("Assignee"), tr("Labels")};
+    mTable->setRowCount(0);
+    mTable->setColumnCount(headers.size());
+    mTable->setHorizontalHeaderLabels(headers);
+
+    for (const BugShareIssue& issue : issues)
+    {
         const int row = mTable->rowCount();
         mTable->insertRow(row);
-        const QStringList values = {BugShareIssue::displayName(issue.type), issue.key, issue.summary, status, BugShareIssue::displayName(issue.priority), issue.assigneeName(), issue.labels};
+        const QStringList values = {BugShareIssue::displayName(issue.type), issue.key, issue.summary, BugShareIssue::displayName(issue.status), BugShareIssue::displayName(issue.priority), issue.assigneeName(), issue.labels};
         for (int column = 0; column < values.size(); ++column)
         {
             QTableWidgetItem* item = new QTableWidgetItem(values[column]);
@@ -402,13 +444,12 @@ void BugSharePage::refresh()
             assignee->setIcon(BugShareAvatars::instance()->icon(issue.assigneeId));
         }
     }
-    BugShareLabels::instance()->setKnownLabels(projectLabels);
-    selectRow(mSelectedKey);
 }
 
 // Shows the avatar and nickname of an identity that was not loaded yet when the list was filled
 void BugSharePage::updateAssignee(const QString& id)
 {
+    mBoard->updateAssignee(id);
     if (mView != ViewIssues) return;
     for (int row = 0; row < mTable->rowCount(); ++row)
     {
@@ -423,13 +464,15 @@ void BugSharePage::updateAssignee(const QString& id)
 void BugSharePage::newIssue()
 {
     if (mActiveProject < 0 || !leaveIssue()) return;
-    BugShareIssueDialog dialog(activeProjectKey(), this);
+    BugShareIssueDialog dialog(activeProjectKey(), activeEpics(), this);
     while (dialog.exec() == QDialog::Accepted)
     {
         QString error;
         if (mStore.add(dialog.issue(), &error))
         {
-            showView(ViewIssues);
+            refresh();
+            // The open issue can now be added to a new epic
+            if (!mSelectedKey.isEmpty()) openIssue(mSelectedKey);
             return;
         }
         QMessageBox::warning(this, tr("BugShare"), error);
@@ -468,6 +511,12 @@ void BugSharePage::selectionChanged()
 {
     const QList<QTableWidgetItem*> items = mTable->selectedItems();
     const QString key = items.isEmpty() ? QString() : items.first()->data(Qt::UserRole).toString();
+    switchIssue(key);
+}
+
+// Opens another issue, or none if the key is empty
+void BugSharePage::switchIssue(const QString& key)
+{
     if (key == mSelectedKey) return;
     if (!leaveIssue())
     {
@@ -475,6 +524,37 @@ void BugSharePage::selectionChanged()
         return;
     }
     if (key.isEmpty()) closeIssue(); else openIssue(key);
+}
+
+// Changes the status of an issue that was dragged on the board
+void BugSharePage::moveIssue(const QString& key, const QString& status)
+{
+    BugShareIssue issue;
+    if (!leaveIssue() || !mStore.find(key, issue)) return;
+    issue.status = status;
+    changeIssue(issue);
+}
+
+// Changes the dates of an issue that was dragged on the timeline
+void BugSharePage::scheduleIssue(const QString& key, const QDate& startDate, const QDate& dueDate)
+{
+    BugShareIssue issue;
+    if (!leaveIssue() || !mStore.find(key, issue)) return;
+    issue.startDate = startDate;
+    issue.dueDate = dueDate;
+    changeIssue(issue);
+}
+
+void BugSharePage::changeIssue(const BugShareIssue& issue)
+{
+    QString error;
+    if (!mStore.update(issue, &error))
+    {
+        QMessageBox::warning(this, tr("BugShare"), error);
+        return;
+    }
+    refresh();
+    if (!mSelectedKey.isEmpty()) openIssue(mSelectedKey);
 }
 
 void BugSharePage::openIssue(const QString& key)
@@ -486,15 +566,16 @@ void BugSharePage::openIssue(const QString& key)
         return;
     }
     mSelectedKey = key;
+    mPanel->setEpics(activeEpics());
     mPanel->setIssue(issue);
-    mPanel->show();
+    mPanelArea->show();
     selectRow(key);
 }
 
 void BugSharePage::closeIssue()
 {
     mSelectedKey.clear();
-    mPanel->hide();
+    mPanelArea->hide();
     selectRow(QString());
 }
 
@@ -512,6 +593,8 @@ bool BugSharePage::leaveIssue()
 
 void BugSharePage::selectRow(const QString& key)
 {
+    mBoard->selectIssue(key);
+    mTimeline->selectIssue(key);
     const QSignalBlocker blocker(mTable);
     mTable->clearSelection();
     if (key.isEmpty()) return;
@@ -526,6 +609,16 @@ void BugSharePage::selectRow(const QString& key)
 QString BugSharePage::activeProjectKey() const
 {
     return mActiveProject < 0 ? QString() : QString::fromStdString(mProjects[mActiveProject].key);
+}
+
+QList<BugShareIssue> BugSharePage::activeEpics() const
+{
+    QList<BugShareIssue> epics;
+    for (const BugShareIssue& issue : mStore.all())
+    {
+        if (issue.isEpic() && issue.projectKey == activeProjectKey()) epics.append(issue);
+    }
+    return epics;
 }
 
 void BugSharePage::loadProjects()
