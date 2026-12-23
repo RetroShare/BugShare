@@ -28,6 +28,7 @@ signals:
     void closeRequested();
 private slots:
     void updateButtons();
+    void updateReporter();
 private:
     static void selectValue(QComboBox* combo, const QString& value);
     Ui::BugShareIssuePanel* mUi;

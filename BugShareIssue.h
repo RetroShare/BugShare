@@ -26,7 +26,8 @@ struct BugShareIssue
     QString severity;
     QString reporter;   // Nickname when the bug was created
     QString reporterId; // GXS identity of the reporter
-    QString assignee;
+    QString assignee;   // Nickname when the bug was assigned, or a name typed in an older version
+    QString assigneeId; // GXS identity of the assignee, empty if there is none
     QString labels;
     QString created;
     QString updated;
@@ -34,12 +35,15 @@ struct BugShareIssue
     QJsonObject toJson() const;
     static BugShareIssue fromJson(const QJsonObject& object);
 
-    // Current nickname of the reporter, or the stored one if the identity is unknown
+    // Current nicknames, or the stored ones if the identity is unknown
     QString reporterName() const;
+    QString assigneeName() const;
 
     // Values as they are stored. Use displayName() to show them.
+    static const QStringList& types();
     static const QStringList& statuses();
     static const QStringList& priorities();
     static const QStringList& severities();
     static QString displayName(const QString& value);
+    static QString typeIconPath(const QString& type);
 };

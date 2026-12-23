@@ -30,7 +30,11 @@
       </widget>
      </item>
      <item row="0" column="1">
-      <widget class="QLineEdit" name="nameEdit"/>
+      <widget class="QLineEdit" name="nameEdit">
+       <property name="placeholderText">
+        <string>e.g. My Project</string>
+       </property>
+      </widget>
      </item>
      <item row="1" column="0">
       <widget class="QLabel" name="keyLabel">
@@ -40,7 +44,11 @@
       </widget>
      </item>
      <item row="1" column="1">
-      <widget class="QLineEdit" name="keyEdit"/>
+      <widget class="QLineEdit" name="keyEdit">
+       <property name="placeholderText">
+        <string>Short prefix for bug numbers, e.g. PROJ</string>
+       </property>
+      </widget>
      </item>
      <item row="2" column="0">
       <widget class="QLabel" name="ownerLabel">
@@ -60,7 +68,11 @@
       </widget>
      </item>
      <item row="3" column="1">
-      <widget class="QTextEdit" name="descriptionEdit"/>
+      <widget class="QTextEdit" name="descriptionEdit">
+       <property name="placeholderText">
+        <string>Type your description here...</string>
+       </property>
+      </widget>
      </item>
      <item row="4" column="1">
       <widget class="QCheckBox" name="publicCheck">

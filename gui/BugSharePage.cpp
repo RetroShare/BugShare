@@ -9,6 +9,7 @@
  * (at your option) any later version.                                         *
  *******************************************************************************/
 #include "BugSharePage.h"
+#include "BugShareAvatars.h"
 #include "BugShareIssueDialog.h"
 #include "BugShareIssuePanel.h"
 #include "BugShareProjectDialog.h"
@@ -17,6 +18,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -36,6 +38,9 @@
 
 namespace
 {
+    const int COLUMN_ASSIGNEE = 5; // In the Issues view
+    const int ROLE_ASSIGNEE_ID = Qt::UserRole + 1;
+
     QString projectText(const rsbugshare::BugShareProject& project)
     {
         return QString::fromStdString(project.key + "  " + project.name);
@@ -95,7 +100,8 @@ QWidget* BugSharePage::createNavigation()
     brandFont.setPointSize(14);
     brand->setFont(brandFont);
     QToolButton* createButton = new QToolButton(navigation);
-    createButton->setText("+");
+    createButton->setIcon(QIcon(":/bugshare/gui/images/project-create.png"));
+    createButton->setIconSize(QSize(18, 18));
     createButton->setToolTip(tr("Create project"));
     connect(createButton, &QToolButton::clicked, this, &BugSharePage::createProject);
     QHBoxLayout* brandLayout = new QHBoxLayout;
@@ -121,7 +127,8 @@ QWidget* BugSharePage::createNavigation()
     QToolButton* backButton = createNavigationButton(tr("‹ Projects"), mProjectActions);
     connect(backButton, &QToolButton::clicked, this, &BugSharePage::closeProject);
     QToolButton* editButton = new QToolButton(mProjectActions);
-    editButton->setText(tr("✎"));
+    editButton->setIcon(QIcon(":/bugshare/gui/images/project-edit.png"));
+    editButton->setIconSize(QSize(18, 18));
     editButton->setToolTip(tr("Edit project"));
     editButton->setMaximumWidth(32);
     connect(editButton, &QToolButton::clicked, this, &BugSharePage::editProject);
@@ -212,6 +219,8 @@ QWidget* BugSharePage::createContent()
     mTable->setSelectionMode(QAbstractItemView::SingleSelection);
     mTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     mTable->horizontalHeader()->setStretchLastSection(true);
+    mTable->setIconSize(QSize(20, 20));
+    connect(BugShareAvatars::instance(), &BugShareAvatars::loaded, this, &BugSharePage::updateAssignee);
     // Queued, because leaving a modified bug opens a message box
     connect(mTable, &QTableWidget::itemSelectionChanged, this, &BugSharePage::selectionChanged, Qt::QueuedConnection);
 
@@ -368,15 +377,36 @@ void BugSharePage::refresh()
         if (!filter.isEmpty() && !text.contains(filter, Qt::CaseInsensitive)) continue;
         const int row = mTable->rowCount();
         mTable->insertRow(row);
-        const QStringList values = {issue.type, issue.key, issue.summary, status, BugShareIssue::displayName(issue.priority), issue.assignee, issue.labels};
+        const QStringList values = {BugShareIssue::displayName(issue.type), issue.key, issue.summary, status, BugShareIssue::displayName(issue.priority), issue.assigneeName(), issue.labels};
         for (int column = 0; column < values.size(); ++column)
         {
             QTableWidgetItem* item = new QTableWidgetItem(values[column]);
             item->setData(Qt::UserRole, issue.key);
             mTable->setItem(row, column, item);
         }
+        mTable->item(row, 0)->setIcon(QIcon(BugShareIssue::typeIconPath(issue.type)));
+        if (!values[COLUMN_ASSIGNEE].isEmpty())
+        {
+            QTableWidgetItem* assignee = mTable->item(row, COLUMN_ASSIGNEE);
+            assignee->setData(ROLE_ASSIGNEE_ID, issue.assigneeId);
+            assignee->setIcon(BugShareAvatars::instance()->icon(issue.assigneeId));
+        }
     }
     selectRow(mSelectedKey);
+}
+
+// Shows the avatar and nickname of an identity that was not loaded yet when the list was filled
+void BugSharePage::updateAssignee(const QString& id)
+{
+    if (mView != ViewIssues) return;
+    for (int row = 0; row < mTable->rowCount(); ++row)
+    {
+        QTableWidgetItem* item = mTable->item(row, COLUMN_ASSIGNEE);
+        if (item->data(ROLE_ASSIGNEE_ID).toString() != id) continue;
+        BugShareIssue issue;
+        if (mStore.find(item->data(Qt::UserRole).toString(), issue)) item->setText(issue.assigneeName());
+        item->setIcon(BugShareAvatars::instance()->icon(id));
+    }
 }
 
 void BugSharePage::newIssue()

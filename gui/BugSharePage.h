@@ -39,6 +39,7 @@ private slots:
     void closeIssue();
     void selectionChanged();
     void refresh();
+    void updateAssignee(const QString& id);
 private:
     enum View { ViewTimeline, ViewBoard, ViewIssues };
 

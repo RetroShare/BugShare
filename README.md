@@ -7,6 +7,9 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Create and edit projects with a name, key, description, owner, and visibility.
 - Select the project owner with RetroShare's `GxsIdChooser`.
 - Create bugs from a project-specific dialog.
+- Assign bugs to one of your own GXS identities or a contact, found by name or ID, or leave them unassigned.
+- Show the GXS avatars of assignees and reporters.
+- Choose the issue type: Bug, Feature or Task, each with a coloured icon.
 - Track bug summary, description, status, priority, severity, reporter, assignee, and labels.
 - Open a bug beside the Issues list to edit it, change its status, or delete it.
 - Navigate between project Board, Timeline, and Issues views.
@@ -20,12 +23,14 @@ BugSharePlugin.*             RetroShare plugin entry point
 BugShareIssue.*              Local bug data model
 BugShareStore.*              Local issue persistence
 gui/BugSharePage.*           Main BugShare page
+gui/BugShareAssigneeChooser.* Assignee list with own identities and contacts
+gui/BugShareAvatars.*        Avatars of GXS identities
 gui/BugShareIssueDialog.*    Create-bug dialog and form
 gui/BugShareIssuePanel.*     Bug details, edit and delete panel
 gui/BugShareProjectDialog.*  Create/edit-project dialog and form
 interface/                   BugShare service data types
 services/                    GXS service and serializers
-gui/images/                  Plugin logo and license information
+gui/images/                  Plugin logo, button icons and license information
 ```
 
 ## Building

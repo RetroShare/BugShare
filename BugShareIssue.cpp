@@ -14,6 +14,11 @@
 
 namespace
 {
+    const char* const TYPES[] = {
+        QT_TRANSLATE_NOOP("BugShareIssue", "Bug"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Feature"),
+        QT_TRANSLATE_NOOP("BugShareIssue", "Task")
+    };
     const char* const STATUSES[] = {
         QT_TRANSLATE_NOOP("BugShareIssue", "To do"),
         QT_TRANSLATE_NOOP("BugShareIssue", "In progress"),
@@ -40,6 +45,25 @@ namespace
         for (const char* value : values) list.append(QString::fromLatin1(value));
         return list;
     }
+
+    QString identityName(const QString& id, const QString& storedName)
+    {
+        if (rsIdentity && !id.isEmpty())
+        {
+            RsIdentityDetails details;
+            if (rsIdentity->getIdDetails(RsGxsId(id.toStdString()), details))
+            {
+                return QString::fromUtf8(details.mNickname.c_str());
+            }
+        }
+        return storedName.isEmpty() ? id : storedName;
+    }
+}
+
+const QStringList& BugShareIssue::types()
+{
+    static const QStringList list = toList(TYPES);
+    return list;
 }
 
 const QStringList& BugShareIssue::statuses()
@@ -65,17 +89,20 @@ QString BugShareIssue::displayName(const QString& value)
     return QCoreApplication::translate("BugShareIssue", value.toUtf8().constData());
 }
 
+QString BugShareIssue::typeIconPath(const QString& type)
+{
+    if (!types().contains(type)) return QString();
+    return ":/bugshare/gui/images/type-" + type.toLower() + ".png";
+}
+
 QString BugShareIssue::reporterName() const
 {
-    if (rsIdentity && !reporterId.isEmpty())
-    {
-        RsIdentityDetails details;
-        if (rsIdentity->getIdDetails(RsGxsId(reporterId.toStdString()), details))
-        {
-            return QString::fromUtf8(details.mNickname.c_str());
-        }
-    }
-    return reporter.isEmpty() ? reporterId : reporter;
+    return identityName(reporterId, reporter);
+}
+
+QString BugShareIssue::assigneeName() const
+{
+    return identityName(assigneeId, assignee);
 }
 
 QJsonObject BugShareIssue::toJson() const
@@ -92,6 +119,7 @@ QJsonObject BugShareIssue::toJson() const
     object["reporter"] = reporter;
     object["reporterId"] = reporterId;
     object["assignee"] = assignee;
+    object["assigneeId"] = assigneeId;
     object["labels"] = labels;
     object["created"] = created;
     object["updated"] = updated;
@@ -114,6 +142,7 @@ BugShareIssue BugShareIssue::fromJson(const QJsonObject& object)
     issue.reporter = object["reporter"].toString();
     issue.reporterId = object["reporterId"].toString();
     issue.assignee = object["assignee"].toString();
+    issue.assigneeId = object["assigneeId"].toString();
     issue.labels = object["labels"].toString();
     issue.created = object["created"].toString();
     issue.updated = object["updated"].toString(issue.created);

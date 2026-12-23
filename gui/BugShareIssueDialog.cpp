@@ -12,15 +12,16 @@
 BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, QWidget* parent) : QDialog(parent), mUi(new Ui::BugShareIssueDialog), mProjectKey(projectKey)
 {
     mUi->setupUi(this);
-    setWindowTitle(tr("Create bug — %1").arg(projectKey));
-    mUi->title->setText(tr("Create bug in project %1").arg(projectKey));
+    setWindowTitle(tr("Create issue — %1").arg(projectKey));
+    mUi->title->setText(tr("Create issue in project %1").arg(projectKey));
+    for (const QString& value : BugShareIssue::types()) mUi->typeCombo->addItem(QIcon(BugShareIssue::typeIconPath(value)), BugShareIssue::displayName(value), value);
     for (const QString& value : BugShareIssue::priorities()) mUi->priorityCombo->addItem(BugShareIssue::displayName(value), value);
     for (const QString& value : BugShareIssue::severities()) mUi->severityCombo->addItem(BugShareIssue::displayName(value), value);
     mUi->priorityCombo->setCurrentIndex(mUi->priorityCombo->findData("Medium"));
     mUi->severityCombo->setCurrentIndex(mUi->severityCombo->findData("Medium"));
     mUi->reporterChooser->loadIds(IDCHOOSER_ID_REQUIRED, RsGxsId());
     connect(mUi->cancelButton, &QPushButton::clicked, this, &QDialog::reject);
-    connect(mUi->createButton, &QPushButton::clicked, this, [this]() { if (mUi->summaryEdit->text().trimmed().isEmpty()) { QMessageBox::warning(this, tr("Create bug"), tr("Summary is required.")); return; } accept(); });
+    connect(mUi->createButton, &QPushButton::clicked, this, [this]() { if (mUi->summaryEdit->text().trimmed().isEmpty()) { QMessageBox::warning(this, tr("Create issue"), tr("Summary is required.")); return; } accept(); });
 }
 BugShareIssue BugShareIssueDialog::issue() const
 {
@@ -28,12 +29,13 @@ BugShareIssue BugShareIssueDialog::issue() const
     result.projectKey = mProjectKey;
     result.summary = mUi->summaryEdit->text().trimmed();
     result.description = mUi->descriptionEdit->toPlainText();
-    result.type = "Bug";
+    result.type = mUi->typeCombo->currentData().toString();
     result.status = BugShareIssue::statuses().first();
     result.priority = mUi->priorityCombo->currentData().toString();
     result.severity = mUi->severityCombo->currentData().toString();
     result.labels = mUi->labelsEdit->text().trimmed();
-    result.assignee = mUi->assigneeEdit->text().trimmed();
+    result.assigneeId = mUi->assigneeChooser->assigneeId();
+    result.assignee = mUi->assigneeChooser->assigneeName();
     RsGxsId reporter;
     mUi->reporterChooser->getChosenId(reporter);
     if (!reporter.isNull())
