@@ -33,7 +33,7 @@ BugShareIssue BugShareIssueDialog::issue() const
     result.status = BugShareIssue::statuses().first();
     result.priority = mUi->priorityCombo->currentData().toString();
     result.severity = mUi->severityCombo->currentData().toString();
-    result.labels = mUi->labelsEdit->text().trimmed();
+    result.labels = mUi->labelsChooser->labels();
     result.assigneeId = mUi->assigneeChooser->assigneeId();
     result.assignee = mUi->assigneeChooser->assigneeName();
     RsGxsId reporter;

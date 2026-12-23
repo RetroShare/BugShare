@@ -30,7 +30,7 @@ BugShareIssuePanel::BugShareIssuePanel(QWidget* parent) : QWidget(parent), mUi(n
     for (const QString& value : BugShareIssue::severities()) mUi->severityCombo->addItem(BugShareIssue::displayName(value), value);
 
     connect(mUi->summaryEdit, &QLineEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
-    connect(mUi->labelsEdit, &QLineEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
+    connect(mUi->labelsChooser, &BugShareLabelChooser::labelsChanged, this, &BugShareIssuePanel::updateButtons);
     connect(mUi->descriptionEdit, &QPlainTextEdit::textChanged, this, &BugShareIssuePanel::updateButtons);
     for (QComboBox* combo : QList<QComboBox*>{mUi->typeCombo, mUi->statusCombo, mUi->priorityCombo, mUi->severityCombo, mUi->assigneeChooser})
     {
@@ -60,7 +60,7 @@ void BugShareIssuePanel::setIssue(const BugShareIssue& issue)
     selectValue(mUi->severityCombo, issue.severity);
     mUi->assigneeChooser->setAssignee(issue.assigneeId, issue.assigneeName());
     mUi->assigneeChooser->reload();
-    mUi->labelsEdit->setText(issue.labels);
+    mUi->labelsChooser->setLabels(issue.labels);
     updateReporter();
     mUi->createdValue->setText(displayDate(issue.created));
     mUi->updatedValue->setText(displayDate(issue.updated));
@@ -80,7 +80,7 @@ BugShareIssue BugShareIssuePanel::issue() const
     result.assigneeId = mUi->assigneeChooser->assigneeId();
     // The stored nickname only changes when somebody else is chosen
     if (result.assigneeId.isEmpty() || result.assigneeId != mIssue.assigneeId) result.assignee = mUi->assigneeChooser->assigneeName();
-    result.labels = mUi->labelsEdit->text().trimmed();
+    result.labels = mUi->labelsChooser->labels();
     result.description = mUi->descriptionEdit->toPlainText();
     return result;
 }

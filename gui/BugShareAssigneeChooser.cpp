@@ -8,16 +8,15 @@
  *******************************************************************************/
 #include "BugShareAssigneeChooser.h"
 #include "BugShareAvatars.h"
+#include "BugSharePopup.h"
 #include <QCoreApplication>
 #include <QFrame>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPointer>
-#include <QScreen>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
-#include <QWindow>
 #include <algorithm>
 #include <retroshare/rsidentity.h>
 #include <util/qtthreadsutils.h>
@@ -115,16 +114,7 @@ void BugShareAssigneeChooser::showPopup()
     mList->setFixedHeight(POPUP_ROWS * rowHeight + 2 * mList->frameWidth());
     mPopup->resize(qBound(240, width(), 400), mPopup->sizeHint().height());
 
-    // Open below the chooser, or above it if there is no room
-    QPoint position = mapToGlobal(QPoint(0, height()));
-    if (const QScreen* currentScreen = window()->windowHandle() ? window()->windowHandle()->screen() : nullptr)
-    {
-        const QRect available = currentScreen->availableGeometry();
-        if (position.y() + mPopup->height() > available.bottom()) position.setY(mapToGlobal(QPoint(0, 0)).y() - mPopup->height());
-        position.setY(qMax(position.y(), available.top()));
-        position.setX(qMax(available.left(), qMin(position.x(), available.right() - mPopup->width())));
-    }
-    mPopup->move(position);
+    BugSharePopup::place(mPopup, this);
     mPopup->show();
     mSearch->setFocus(Qt::PopupFocusReason);
     mList->scrollToItem(mList->currentItem(), QAbstractItemView::PositionAtCenter);

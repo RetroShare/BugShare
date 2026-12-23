@@ -12,6 +12,7 @@
 #include "BugShareAvatars.h"
 #include "BugShareIssueDialog.h"
 #include "BugShareIssuePanel.h"
+#include "BugShareLabels.h"
 #include "BugShareProjectDialog.h"
 #include <QButtonGroup>
 #include <QFile>
@@ -38,7 +39,9 @@
 
 namespace
 {
-    const int COLUMN_ASSIGNEE = 5; // In the Issues view
+    // Columns of the Issues view
+    const int COLUMN_ASSIGNEE = 5;
+    const int COLUMN_LABELS = 6;
     const int ROLE_ASSIGNEE_ID = Qt::UserRole + 1;
 
     QString projectText(const rsbugshare::BugShareProject& project)
@@ -220,6 +223,8 @@ QWidget* BugSharePage::createContent()
     mTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     mTable->horizontalHeader()->setStretchLastSection(true);
     mTable->setIconSize(QSize(20, 20));
+    mTable->setItemDelegateForColumn(COLUMN_LABELS, new BugShareLabelDelegate(mTable));
+    connect(BugShareLabels::instance(), &BugShareLabels::colorsChanged, mTable->viewport(), static_cast<void (QWidget::*)()>(&QWidget::update));
     connect(BugShareAvatars::instance(), &BugShareAvatars::loaded, this, &BugSharePage::updateAssignee);
     // Queued, because leaving a modified bug opens a message box
     connect(mTable, &QTableWidget::itemSelectionChanged, this, &BugSharePage::selectionChanged, Qt::QueuedConnection);
@@ -369,9 +374,14 @@ void BugSharePage::refresh()
 
     const QString filter = mFilter->text().trimmed();
     const QString projectKey = activeProjectKey();
+    QStringList projectLabels;
     for (const BugShareIssue& issue : mStore.all())
     {
         if (issue.projectKey != projectKey) continue;
+        for (const QString& label : BugShareLabels::split(issue.labels))
+        {
+            if (!projectLabels.contains(label, Qt::CaseInsensitive)) projectLabels.append(label);
+        }
         const QString status = BugShareIssue::displayName(issue.status);
         const QString text = issue.key + " " + issue.summary + " " + status + " " + issue.labels;
         if (!filter.isEmpty() && !text.contains(filter, Qt::CaseInsensitive)) continue;
@@ -392,6 +402,7 @@ void BugSharePage::refresh()
             assignee->setIcon(BugShareAvatars::instance()->icon(issue.assigneeId));
         }
     }
+    BugShareLabels::instance()->setKnownLabels(projectLabels);
     selectRow(mSelectedKey);
 }
 

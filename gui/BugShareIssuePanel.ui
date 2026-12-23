@@ -116,7 +116,7 @@
       </widget>
      </item>
      <item row="6" column="1">
-      <widget class="QLineEdit" name="labelsEdit"/>
+      <widget class="BugShareLabelChooser" name="labelsChooser"/>
      </item>
      <item row="7" column="0">
       <widget class="QLabel" name="reporterLabel">
@@ -211,6 +211,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>BugShareLabelChooser</class>
+   <extends>QLineEdit</extends>
+   <header>gui/BugShareLabelChooser.h</header>
+  </customwidget>
   <customwidget>
    <class>BugShareAssigneeChooser</class>
    <extends>QComboBox</extends>
