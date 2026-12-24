@@ -7,13 +7,13 @@
     <x>0</x>
     <y>0</y>
     <width>520</width>
-    <height>390</height>
+    <height>480</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
     <width>520</width>
-    <height>390</height>
+    <height>480</height>
    </size>
   </property>
   <property name="windowTitle">
@@ -75,16 +75,107 @@
       </widget>
      </item>
      <item row="4" column="1">
-      <widget class="QCheckBox" name="publicCheck">
-       <property name="text">
-        <string>Public project (visible to connected peers)</string>
-       </property>
+      <widget class="QWidget" name="distributionWidget" native="true">
+       <layout class="QVBoxLayout" name="distributionLayout">
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item>
+         <widget class="QRadioButton" name="localRadio">
+          <property name="toolTip">
+           <string>The project stays on this computer until you share it.</string>
+          </property>
+          <property name="text">
+           <string>Not shared, only on this computer</string>
+          </property>
+          <property name="checked">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QRadioButton" name="publicRadio">
+          <property name="toolTip">
+           <string>Friends and their friends can receive the project.</string>
+          </property>
+          <property name="text">
+           <string>Public</string>
+          </property>
+          <property name="icon">
+           <iconset>
+            <normaloff>:/icons/png/network-puplic.png</normaloff>:/icons/png/network-puplic.png</iconset>
+          </property>
+          <property name="iconSize">
+           <size>
+            <width>20</width>
+            <height>20</height>
+           </size>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QRadioButton" name="circleRadio">
+          <property name="toolTip">
+           <string>Only the members of the circle can receive the project.</string>
+          </property>
+          <property name="text">
+           <string>Restricted to Circle</string>
+          </property>
+          <property name="icon">
+           <iconset>
+            <normaloff>:/icons/png/circles.png</normaloff>:/icons/png/circles.png</iconset>
+          </property>
+          <property name="iconSize">
+           <size>
+            <width>20</width>
+            <height>20</height>
+           </size>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="GxsCircleChooser" name="circleChooser"/>
+        </item>
+        <item>
+         <widget class="QRadioButton" name="nodeGroupRadio">
+          <property name="toolTip">
+           <string>Only the friend nodes of the group can receive the project. They receive everything through your node.</string>
+          </property>
+          <property name="text">
+           <string>Restricted node group</string>
+          </property>
+          <property name="icon">
+           <iconset>
+            <normaloff>:/icons/png/network.png</normaloff>:/icons/png/network.png</iconset>
+          </property>
+          <property name="iconSize">
+           <size>
+            <width>20</width>
+            <height>20</height>
+           </size>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="GroupChooser" name="nodeGroupChooser"/>
+        </item>
+       </layout>
       </widget>
      </item>
      <item row="4" column="0">
-      <widget class="QLabel" name="visibilityLabel">
+      <widget class="QLabel" name="distributionLabel">
        <property name="text">
-        <string>Visibility</string>
+        <string>Message
+distribution</string>
        </property>
       </widget>
      </item>
@@ -118,6 +209,16 @@
    <class>GxsIdChooser</class>
    <extends>QComboBox</extends>
    <header>gui/gxs/GxsIdChooser.h</header>
+  </customwidget>
+  <customwidget>
+   <class>GxsCircleChooser</class>
+   <extends>QComboBox</extends>
+   <header>gui/gxs/GxsCircleChooser.h</header>
+  </customwidget>
+  <customwidget>
+   <class>GroupChooser</class>
+   <extends>QComboBox</extends>
+   <header>gui/common/GroupChooser.h</header>
   </customwidget>
  </customwidgets>
  <connections/>

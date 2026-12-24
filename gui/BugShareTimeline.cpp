@@ -617,7 +617,10 @@ private:
         }
         x += ARROW_SIZE + SPACING + (row.child ? ARROW_SIZE : 0);
 
-        const QFontMetrics metrics = fontMetrics();
+        QFont font = painter.font();
+        font.setBold(row.issue.unread);
+        painter.setFont(font);
+        const QFontMetrics metrics = painter.fontMetrics();
         const auto text = [&](const QString& value, const QColor& color)
         {
             const int width = qMax(0, rect.right() - SPACING - x);
@@ -640,6 +643,8 @@ private:
             }
         }
         text(row.title, palette().color(QPalette::Text));
+        font.setBold(false);
+        painter.setFont(font);
     }
 
     BugShareTimeline* const mTimeline;

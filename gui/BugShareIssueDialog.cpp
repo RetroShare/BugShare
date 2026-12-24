@@ -9,7 +9,7 @@
 #include "BugShareIssueDialog.h"
 #include "ui_BugShareIssueDialog.h"
 #include <QMessageBox>
-BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<BugShareIssue>& epics, QWidget* parent) : QDialog(parent), mUi(new Ui::BugShareIssueDialog), mProjectKey(projectKey)
+BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<BugShareIssue>& epics, const std::set<RsGxsId>& allowedReporters, QWidget* parent) : QDialog(parent), mUi(new Ui::BugShareIssueDialog), mProjectKey(projectKey)
 {
     mUi->setupUi(this);
     setWindowTitle(tr("Create issue — %1").arg(projectKey));
@@ -23,7 +23,22 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<
     connect(mUi->typeCombo, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this, [this]() { mUi->epicChooser->setEnabled(!issue().isEpic()); });
     mUi->reporterChooser->loadIds(IDCHOOSER_ID_REQUIRED, RsGxsId());
     connect(mUi->cancelButton, &QPushButton::clicked, this, &QDialog::reject);
-    connect(mUi->createButton, &QPushButton::clicked, this, [this]() { if (mUi->summaryEdit->text().trimmed().isEmpty()) { QMessageBox::warning(this, tr("Create issue"), tr("Summary is required.")); return; } accept(); });
+    connect(mUi->createButton, &QPushButton::clicked, this, [this, allowedReporters]()
+    {
+        if (mUi->summaryEdit->text().trimmed().isEmpty())
+        {
+            QMessageBox::warning(this, tr("Create issue"), tr("Summary is required."));
+            return;
+        }
+        RsGxsId reporter;
+        mUi->reporterChooser->getChosenId(reporter);
+        if (!allowedReporters.empty() && !allowedReporters.count(reporter))
+        {
+            QMessageBox::warning(this, tr("Create issue"), tr("The reporter is not a member of the circle of this project, so nobody would receive the issue. Choose another reporter."));
+            return;
+        }
+        accept();
+    });
 }
 BugShareIssue BugShareIssueDialog::issue() const
 {

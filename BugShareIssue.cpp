@@ -46,19 +46,6 @@ namespace
         for (const char* value : values) list.append(QString::fromLatin1(value));
         return list;
     }
-
-    QString identityName(const QString& id, const QString& storedName)
-    {
-        if (rsIdentity && !id.isEmpty())
-        {
-            RsIdentityDetails details;
-            if (rsIdentity->getIdDetails(RsGxsId(id.toStdString()), details))
-            {
-                return QString::fromUtf8(details.mNickname.c_str());
-            }
-        }
-        return storedName.isEmpty() ? id : storedName;
-    }
 }
 
 const QStringList& BugShareIssue::types()
@@ -101,6 +88,19 @@ bool BugShareIssue::isEpic() const
     return type == "Epic";
 }
 
+QString BugShareIssue::identityName(const QString& id, const QString& storedName)
+{
+    if (rsIdentity && !id.isEmpty())
+    {
+        RsIdentityDetails details;
+        if (rsIdentity->getIdDetails(RsGxsId(id.toStdString()), details))
+        {
+            return QString::fromUtf8(details.mNickname.c_str());
+        }
+    }
+    return storedName.isEmpty() ? id : storedName;
+}
+
 QString BugShareIssue::reporterName() const
 {
     return identityName(reporterId, reporter);
@@ -132,6 +132,9 @@ QJsonObject BugShareIssue::toJson() const
     object["dueDate"] = dueDate.toString(Qt::ISODate);
     object["created"] = created;
     object["updated"] = updated;
+    object["projectId"] = projectId;
+    object["id"] = id;
+    object["revision"] = revision;
     return object;
 }
 
@@ -158,5 +161,20 @@ BugShareIssue BugShareIssue::fromJson(const QJsonObject& object)
     issue.dueDate = QDate::fromString(object["dueDate"].toString(), Qt::ISODate);
     issue.created = object["created"].toString();
     issue.updated = object["updated"].toString(issue.created);
+    issue.projectId = object["projectId"].toString();
+    issue.id = object["id"].toString();
+    issue.revision = object["revision"].toInt();
     return issue;
+}
+
+BugShareIssue BugShareIssue::merged(const BugShareIssue& current, const BugShareIssue& before, const BugShareIssue& after)
+{
+    QJsonObject result = current.toJson();
+    const QJsonObject from = before.toJson();
+    const QJsonObject to = after.toJson();
+    for (auto it = to.begin(); it != to.end(); ++it)
+    {
+        if (it.value() != from[it.key()]) result[it.key()] = it.value();
+    }
+    return fromJson(result);
 }

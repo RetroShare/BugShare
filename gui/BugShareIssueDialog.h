@@ -9,13 +9,15 @@
 #pragma once
 #include <QDialog>
 #include <QList>
+#include <retroshare/rsids.h>
+#include <set>
 #include "BugShareIssue.h"
 namespace Ui { class BugShareIssueDialog; }
 class BugShareIssueDialog : public QDialog
 {
     Q_OBJECT
 public:
-    explicit BugShareIssueDialog(const QString& projectKey, const QList<BugShareIssue>& epics, QWidget* parent = nullptr);
+    explicit BugShareIssueDialog(const QString& projectKey, const QList<BugShareIssue>& epics, const std::set<RsGxsId>& allowedReporters, QWidget* parent = nullptr);
     BugShareIssue issue() const;
 private:
     Ui::BugShareIssueDialog* mUi;

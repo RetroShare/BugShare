@@ -32,6 +32,7 @@ namespace
     const int ROLE_TYPE = Qt::UserRole + 1;
     const int ROLE_LABELS = Qt::UserRole + 2;
     const int ROLE_ASSIGNEE_ID = Qt::UserRole + 3;
+    const int ROLE_UNREAD = Qt::UserRole + 4;
 
     const int COLUMN_MIN_WIDTH = 140;
     const int CARD_MARGIN = 3; // Around the card
@@ -68,6 +69,13 @@ namespace
         return lines;
     }
 
+    // Unread issues have a bold summary
+    QFont summaryFont(QFont font, const QModelIndex& index)
+    {
+        font.setBold(index.data(ROLE_UNREAD).toBool());
+        return font;
+    }
+
     class CardDelegate : public QStyledItemDelegate
     {
     public:
@@ -76,7 +84,7 @@ namespace
         QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
         {
             const int width = mList->viewport()->width();
-            const QStringList lines = wrapSummary(index.data().toString(), option.font, width - 2 * (CARD_MARGIN + CARD_PADDING));
+            const QStringList lines = wrapSummary(index.data().toString(), summaryFont(option.font, index), width - 2 * (CARD_MARGIN + CARD_PADDING));
             int height = 2 * (CARD_MARGIN + CARD_PADDING) + lines.size() * QFontMetrics(option.font).lineSpacing() + ROW_SPACING + AVATAR_SIZE;
             if (!index.data(ROLE_LABELS).toStringList().isEmpty()) height += ROW_SPACING + BugShareLabels::tagHeight(option.font);
             return QSize(width, height);
@@ -94,15 +102,16 @@ namespace
 
             const QFontMetrics metrics(option.font);
             QRect row = card.adjusted(CARD_PADDING, CARD_PADDING, -CARD_PADDING, -CARD_PADDING);
-            painter->setFont(option.font);
+            painter->setFont(summaryFont(option.font, index));
             painter->setPen(option.palette.color(QPalette::Text));
             row.setHeight(metrics.lineSpacing());
-            for (const QString& line : wrapSummary(index.data().toString(), option.font, row.width()))
+            for (const QString& line : wrapSummary(index.data().toString(), painter->font(), row.width()))
             {
                 painter->drawText(row, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, line);
                 row.translate(0, metrics.lineSpacing());
             }
             row.translate(0, ROW_SPACING);
+            painter->setFont(option.font);
 
             const QStringList labels = index.data(ROLE_LABELS).toStringList();
             if (!labels.isEmpty())
@@ -320,6 +329,7 @@ void BugShareBoard::setIssues(const QList<BugShareIssue>& issues)
         card->setData(ROLE_TYPE, issue.type);
         card->setData(ROLE_LABELS, BugShareLabels::split(issue.labels));
         card->setData(ROLE_ASSIGNEE_ID, issue.assigneeId);
+        card->setData(ROLE_UNREAD, issue.unread);
         showAssignee(card, issue.assigneeName());
     }
     for (int i = 0; i < mColumns.size(); ++i)

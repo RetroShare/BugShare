@@ -1,0 +1,29 @@
+/*******************************************************************************
+ * BugShareSharing.h                                                           *
+ * Copyright (C) 2026 RetroShare Team <retroshare.project@gmail.com>           *
+ * This program is free software: you can redistribute it and/or modify it     *
+ * under the terms of the GNU Affero General Public License as published by    *
+ * the Free Software Foundation, either version 3 of the License, or any later *
+ * version.                                                                    *
+ *******************************************************************************/
+#pragma once
+#include <QList>
+#include <map>
+#include <string>
+#include <vector>
+#include "BugShareIssue.h"
+#include "interface/rsBugShare.h"
+
+// Converts issues to the bugs that are exchanged through GXS and back.
+// A new issue is a message with all fields. Every later change is a reply with the changed fields.
+namespace BugShareSharing
+{
+    // Fields for a new issue. epicId is the message ID of its epic.
+    std::map<std::string, std::string> newFields(const BugShareIssue& issue, const QString& epicId);
+    // Fields that differ, empty if there are none
+    std::map<std::string, std::string> changedFields(const BugShareIssue& before, const BugShareIssue& after, const QString& epicId);
+    std::map<std::string, std::string> deletedFields(const BugShareIssue& issue);
+
+    // Issues of one project, without the deleted ones and without changes their author was not allowed to make
+    QList<BugShareIssue> issues(const rsbugshare::BugShareProject& project, const std::vector<rsbugshare::BugShareBug>& bugs);
+}

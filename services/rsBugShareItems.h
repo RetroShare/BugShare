@@ -31,7 +31,7 @@ namespace rsbugshare
         RsGxsBugShareBugItem() : RsGxsMsgItem(RS_SERVICE_TYPE_BUGSHARE, RS_PKT_SUBTYPE_BUGSHARE_BUG) {}
         void clear() override;
         void serial_process(RsGenericSerializer::SerializeJob, RsGenericSerializer::SerializeContext&) override;
-        BugShareBug bug;
+        std::map<std::string, std::string> fields;
     };
 
     class RsGxsBugShareSerialiser : public RsServiceSerializer

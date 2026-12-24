@@ -13,18 +13,38 @@
 #include "BugShareIssue.h"
 #include <QList>
 
+// Issues of all projects. Issues that are not published are saved in the RetroShare profile,
+// the others are kept by GXS and only held in memory here.
 class BugShareStore
 {
 public:
     BugShareStore();
+
+    // Project that the functions below work on. The ID is empty if it is not shared.
+    void setProject(const QString& projectId, const QString& projectKey);
     QList<BugShareIssue> all() const;
     bool find(const QString& key, BugShareIssue& issue) const;
+    bool findId(const QString& id, BugShareIssue& issue) const;
     bool add(BugShareIssue issue, QString* error = nullptr);
     bool update(const BugShareIssue& issue, QString* error = nullptr);
     bool remove(const QString& key, QString* error = nullptr);
-    QString nextKey(const QString& projectKey) const;
+
+    // Issues of any project
+    void setPublishedIssues(const QList<BugShareIssue>& issues);
+    // Issues of shared projects that still have to be published, epics first
+    QList<BugShareIssue> unpublishedIssues() const;
+    QString publishedId(const QString& projectId, const QString& key) const;
+    // Sets the ID of an issue after it was published. Returns false if it was deleted meanwhile.
+    bool setPublished(const BugShareIssue& issue, const QString& id, BugShareIssue& current);
+    // Moves the issues of a project that was only on this computer to a shared project
+    bool shareProject(const QString& projectKey, const QString& projectId, QString* error = nullptr);
 private:
+    bool isInProject(const BugShareIssue& issue) const;
+    int indexOf(const QString& projectId, const QString& projectKey, const QString& key) const;
+    QString nextKey(const QString& projectId, const QString& projectKey) const;
     void load();
     bool save(QString* error = nullptr) const;
     QList<BugShareIssue> mIssues;
+    QString mProjectId;
+    QString mProjectKey;
 };

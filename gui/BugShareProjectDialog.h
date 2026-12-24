@@ -10,7 +10,11 @@ public:
     rsbugshare::BugShareProject project() const;
     void setProject(const rsbugshare::BugShareProject& project);
 private:
+    void updateChoosers();
+    QString distributionError() const;
+
     Ui::BugShareProjectDialog* mUi;
+    bool mShared = false;
 };
 
 using BugShareProjectDialog = BugShareProjectDialog;

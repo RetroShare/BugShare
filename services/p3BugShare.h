@@ -12,21 +12,31 @@
 #include "gxs/rsgenexchange.h"
 #include <vector>
 
+class RsGxsNetService;
+
 namespace rsbugshare
 {
     class p3BugShare : public RsGenExchange, public RsBugShare
     {
     public:
         p3BugShare(RsGeneralDataService* data, RsNetworkExchangeService* network, RsGixs* ids);
+        void setNetwork(RsGxsNetService* network);
         RsServiceInfo getServiceInfo() override;
         void service_tick() override {}
-        bool publishProject(uint32_t& token, const BugShareProject& project);
-        bool publishBug(uint32_t& token, const RsGxsGroupId& projectId, const BugShareBug& bug);
-        bool getProjects(uint32_t token, std::vector<BugShareProject>& projects);
-        bool getBugs(uint32_t token, std::vector<BugShareBug>& bugs);
-        bool getAllProjects(std::vector<BugShareProject>& projects);
-        bool subscribeProject(const RsGxsGroupId& projectId, bool subscribe);
+        bool publishProject(uint32_t& token, const BugShareProject& project) override;
+        bool publishBug(uint32_t& token, const BugShareBug& bug) override;
+        bool waitForProject(uint32_t token, RsGxsGroupId& projectId) override;
+        bool waitForBug(uint32_t token, RsGxsMessageId& messageId) override;
+        bool getAllProjects(std::vector<BugShareProject>& projects) override;
+        bool getBugs(const std::list<RsGxsGroupId>& projectIds, std::vector<BugShareBug>& bugs) override;
+        bool subscribeProject(const RsGxsGroupId& projectId, bool subscribe) override;
+        bool markRead(const RsGxsGroupId& projectId, const std::vector<RsGxsMessageId>& messageIds) override;
     protected:
         void notifyChanges(std::vector<RsGxsNotify*>& changes) override;
+    private:
+        static uint32_t authenPolicy();
+        void offerBugs(const RsGxsGroupId& projectId, rstime_t newest);
+
+        RsGxsNetService* mNetwork = nullptr;
     };
 }

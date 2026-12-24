@@ -10,7 +10,11 @@
 #define RETROSHARE_BUGSHARE_PAGE_H
 
 #include <retroshare-gui/mainpage.h>
+#include <QHash>
 #include <QList>
+#include <QSet>
+#include <map>
+#include <string>
 #include "BugShareIssue.h"
 #include "BugShareStore.h"
 #include "interface/rsBugShare.h"
@@ -25,6 +29,7 @@ class QTableWidget;
 class QToolButton;
 class QVBoxLayout;
 class BugShareBoard;
+class BugShareExchange;
 class BugShareIssuePanel;
 class BugShareTimeline;
 
@@ -33,6 +38,14 @@ class BugSharePage : public MainPage
 	Q_OBJECT
 public:
 	explicit BugSharePage(QWidget *parent = nullptr);
+    UserNotify* createUserNotify(QObject* parent) override;
+    // Issues that are new or changed and not seen yet, in all projects
+    int unreadCount() const;
+signals:
+    void unreadChanged();
+protected:
+    void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
 private slots:
     void createProject();
     void editProject();
@@ -46,17 +59,32 @@ private slots:
     void scheduleIssue(const QString& key, const QDate& startDate, const QDate& dueDate);
     void refresh();
     void updateAssignee(const QString& id);
+    void showLoaded(const QList<rsbugshare::BugShareProject>& projects, const QList<BugShareIssue>& issues);
+    void shareLabelColors();
+    void unsubscribeProject();
 private:
     enum View { ViewTimeline, ViewBoard, ViewIssues };
 
     QWidget* createNavigation();
     QWidget* createContent();
-    void addProjectButton(const rsbugshare::BugShareProject& project);
+    void showProjectButtons();
+    void showOtherProjects(const QList<rsbugshare::BugShareProject>& projects);
+    int indexOfProject(const QString& projectId) const;
+    void selectActiveProject();
+    void showUnread();
+    void markOpenIssueRead();
+    void markAllRead();
+    void shareProject();
+    void publishIssues();
+    void publishChange(const BugShareIssue& before, const BugShareIssue& after);
+    void publishFields(const BugShareIssue& issue, const RsGxsId& author, const std::map<std::string, std::string>& fields);
+    RsGxsId reporterFor(const BugShareIssue& issue) const;
+    RsGxsId editorFor(const BugShareIssue& issue, bool deletes = false) const;
     void openProject(int index);
     void showView(View view);
     void switchIssue(const QString& key);
     void openIssue(const QString& key);
-    void changeIssue(const BugShareIssue& issue);
+    bool changeIssue(const BugShareIssue& before, const BugShareIssue& after);
     bool leaveIssue();
     void selectRow(const QString& key);
     void fillTable(const QList<BugShareIssue>& issues);
@@ -66,18 +94,29 @@ private:
     bool saveProjects(QString* error = nullptr) const;
 
     BugShareStore mStore;
+    BugShareExchange* mExchange = nullptr;
+    bool mPublishingIssue = false;
+    bool mLoadedOnce = false;
+    QSet<QString> mPublishingProjects; // Keys
     QList<rsbugshare::BugShareProject> mProjects;
     QList<QToolButton*> mProjectButtons; // Same order as mProjects
+    QHash<QString, QSet<QString>> mUnread; // IDs of the unread issues by project ID
     int mActiveProject = -1;
     View mView = ViewIssues;
     QString mSelectedKey;
 
     QVBoxLayout* mProjectListLayout = nullptr;
+    QVBoxLayout* mOtherProjectsLayout = nullptr;
+    QScrollArea* mOtherProjectsArea = nullptr;
+    QToolButton* mBack = nullptr;
+    QToolButton* mEditProject = nullptr;
+    QToolButton* mUnsubscribe = nullptr;
     QLabel* mProjectHeader = nullptr;
     QWidget* mProjectActions = nullptr;
     QButtonGroup* mViewButtons = nullptr;
     QLabel* mViewTitle = nullptr;
     QLineEdit* mFilter = nullptr;
+    QPushButton* mMarkAllRead = nullptr;
     QPushButton* mNewIssue = nullptr;
     QWidget* mEmptyView = nullptr;
     QWidget* mProjectView = nullptr;

@@ -36,10 +36,22 @@ struct BugShareIssue
     QString created;
     QString updated;
 
+    // Only used in projects that are shared through GXS
+    QString projectId;  // GXS group of the project
+    QString id;         // GXS message of the issue, empty until it is published
+    int revision = 0;   // Number of the latest change
+    bool unread = false; // New or changed by somebody else, and not opened yet
+
     QJsonObject toJson() const;
     static BugShareIssue fromJson(const QJsonObject& object);
 
     bool isEpic() const;
+
+    // Returns current with the fields that differ between before and after set as in after
+    static BugShareIssue merged(const BugShareIssue& current, const BugShareIssue& before, const BugShareIssue& after);
+
+    // Nickname of an identity, or storedName if the identity is unknown
+    static QString identityName(const QString& id, const QString& storedName = QString());
 
     // Current nicknames, or the stored ones if the identity is unknown
     QString reporterName() const;

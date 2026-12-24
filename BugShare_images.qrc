@@ -1,6 +1,7 @@
 <!DOCTYPE RCC><RCC version="1.0">
 <qresource prefix="/bugshare">
-    <file>gui/images/bugshare-plugin-logo.png</file>
+    <file>gui/images/bugshare-notify.png</file>
+    <file>gui/images/bugshare-logo.png</file>
     <file>gui/images/project-create.png</file>
     <file>gui/images/project-edit.png</file>
     <file>gui/images/type-bug.png</file>

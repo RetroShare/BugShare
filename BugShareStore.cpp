@@ -19,11 +19,14 @@
 
 namespace
 {
+    const int MAX_SHARED_SIZE = 150000; // Bytes. GXS refuses messages above 256 KB.
+
     bool isValid(const BugShareIssue& issue, QString* error)
     {
         QString problem;
         if (issue.summary.trimmed().isEmpty()) problem = QObject::tr("Summary is required.");
         else if (issue.startDate.isValid() && issue.dueDate.isValid() && issue.dueDate < issue.startDate) problem = QObject::tr("The due date is before the start date.");
+        else if (!issue.projectId.isEmpty() && QJsonDocument(issue.toJson()).toJson().size() > MAX_SHARED_SIZE) problem = QObject::tr("The description is too long to be shared.");
         if (error && !problem.isEmpty()) *error = problem;
         return problem.isEmpty();
     }
@@ -34,33 +37,66 @@ BugShareStore::BugShareStore()
     load();
 }
 
+void BugShareStore::setProject(const QString& projectId, const QString& projectKey)
+{
+    mProjectId = projectId;
+    mProjectKey = projectKey;
+}
+
+bool BugShareStore::isInProject(const BugShareIssue& issue) const
+{
+    return issue.projectId == mProjectId && issue.projectKey == mProjectKey;
+}
+
 QList<BugShareIssue> BugShareStore::all() const
 {
-    return mIssues;
+    QList<BugShareIssue> issues;
+    for (const BugShareIssue& issue : mIssues)
+    {
+        if (isInProject(issue)) issues.append(issue);
+    }
+    return issues;
+}
+
+int BugShareStore::indexOf(const QString& projectId, const QString& projectKey, const QString& key) const
+{
+    for (int i = 0; i < mIssues.size(); ++i)
+    {
+        const BugShareIssue& issue = mIssues[i];
+        if (issue.key == key && issue.projectId == projectId && issue.projectKey == projectKey) return i;
+    }
+    return -1;
 }
 
 bool BugShareStore::find(const QString& key, BugShareIssue& issue) const
 {
+    const int index = indexOf(mProjectId, mProjectKey, key);
+    if (index < 0) return false;
+    issue = mIssues[index];
+    return true;
+}
+
+bool BugShareStore::findId(const QString& id, BugShareIssue& issue) const
+{
     for (const BugShareIssue& candidate : mIssues)
     {
-        if (candidate.key == key)
-        {
-            issue = candidate;
-            return true;
-        }
+        if (id.isEmpty() || candidate.id != id) continue;
+        issue = candidate;
+        return true;
     }
     return false;
 }
 
-QString BugShareStore::nextKey(const QString& projectKey) const
+QString BugShareStore::nextKey(const QString& projectId, const QString& projectKey) const
 {
     const QString prefix = projectKey + "-";
     int number = 0;
     for (const BugShareIssue& issue : mIssues)
     {
-        if (!issue.key.startsWith(prefix)) continue;
+        if (issue.projectId != projectId || !issue.key.startsWith(prefix)) continue;
+        // A key with an addition, such as BUG-5-a1b2c3, counts as BUG-5
         bool ok = false;
-        const int value = issue.key.mid(prefix.size()).toInt(&ok);
+        const int value = issue.key.mid(prefix.size()).section('-', 0, 0).toInt(&ok);
         if (ok && value > number)
         {
             number = value;
@@ -71,8 +107,10 @@ QString BugShareStore::nextKey(const QString& projectKey) const
 
 bool BugShareStore::add(BugShareIssue issue, QString* error)
 {
+    issue.projectId = mProjectId;
+    issue.projectKey = mProjectKey;
     if (!isValid(issue, error)) return false;
-    issue.key = nextKey(issue.projectKey);
+    issue.key = nextKey(mProjectId, mProjectKey);
     issue.created = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     issue.updated = issue.created;
     const QList<BugShareIssue> previous = mIssues;
@@ -85,43 +123,108 @@ bool BugShareStore::add(BugShareIssue issue, QString* error)
 bool BugShareStore::update(const BugShareIssue& issue, QString* error)
 {
     if (!isValid(issue, error)) return false;
-    for (int i = 0; i < mIssues.size(); ++i)
+    const int index = indexOf(issue.projectId, issue.projectKey, issue.key);
+    if (index < 0)
     {
-        if (mIssues[i].key == issue.key)
-        {
-            const QList<BugShareIssue> previous = mIssues;
-            BugShareIssue replacement = issue;
-            replacement.updated = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
-            mIssues[i] = replacement;
-            if (save(error)) return true;
-            mIssues = previous;
-            return false;
-        }
+        if (error) *error = QObject::tr("The selected issue no longer exists.");
+        return false;
     }
-    if (error) *error = QObject::tr("The selected issue no longer exists.");
+    const BugShareIssue previous = mIssues[index];
+    mIssues[index] = issue;
+    mIssues[index].updated = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    if (!issue.id.isEmpty() || save(error)) return true;
+    mIssues[index] = previous;
     return false;
 }
 
 bool BugShareStore::remove(const QString& key, QString* error)
 {
-    for (int i = 0; i < mIssues.size(); ++i)
+    const int index = indexOf(mProjectId, mProjectKey, key);
+    if (index < 0)
     {
-        if (mIssues[i].key == key)
-        {
-            const QList<BugShareIssue> previous = mIssues;
-            mIssues.removeAt(i);
-            // The key can be used again, so issues of a deleted epic must not keep it
-            for (BugShareIssue& issue : mIssues)
-            {
-                if (issue.epicKey == key) issue.epicKey.clear();
-            }
-            if (save(error)) return true;
-            mIssues = previous;
-            return false;
-        }
+        if (error) *error = QObject::tr("The selected issue no longer exists.");
+        return false;
     }
-    if (error) *error = QObject::tr("The selected issue no longer exists.");
+    const QList<BugShareIssue> previous = mIssues;
+    mIssues.removeAt(index);
+    // The key can be used again, so issues of a deleted epic must not keep it
+    for (BugShareIssue& issue : mIssues)
+    {
+        if (isInProject(issue) && issue.epicKey == key) issue.epicKey.clear();
+    }
+    if (save(error)) return true;
+    mIssues = previous;
     return false;
+}
+
+void BugShareStore::setPublishedIssues(const QList<BugShareIssue>& issues)
+{
+    QList<BugShareIssue> unpublished;
+    for (const BugShareIssue& issue : mIssues)
+    {
+        if (issue.id.isEmpty()) unpublished.append(issue);
+    }
+    mIssues = issues;
+    bool keysChanged = false;
+    for (int i = 0; i < unpublished.size(); ++i)
+    {
+        BugShareIssue issue = unpublished[i];
+        if (!issue.projectId.isEmpty() && indexOf(issue.projectId, issue.projectKey, issue.key) >= 0)
+        {
+            // Somebody else published an issue with this key first
+            mIssues.append(unpublished.mid(i));
+            const QString key = nextKey(issue.projectId, issue.projectKey);
+            mIssues = mIssues.mid(0, mIssues.size() - (unpublished.size() - i));
+            for (BugShareIssue& other : unpublished)
+            {
+                if (other.projectId == issue.projectId && other.epicKey == issue.key && issue.isEpic()) other.epicKey = key;
+            }
+            issue.key = key;
+            keysChanged = true;
+        }
+        mIssues.append(issue);
+    }
+    if (keysChanged) save();
+}
+
+QList<BugShareIssue> BugShareStore::unpublishedIssues() const
+{
+    QList<BugShareIssue> epics;
+    QList<BugShareIssue> others;
+    for (const BugShareIssue& issue : mIssues)
+    {
+        if (issue.projectId.isEmpty() || !issue.id.isEmpty()) continue;
+        (issue.isEpic() ? epics : others).append(issue);
+    }
+    return epics + others;
+}
+
+QString BugShareStore::publishedId(const QString& projectId, const QString& key) const
+{
+    for (const BugShareIssue& issue : mIssues)
+    {
+        if (issue.projectId == projectId && issue.key == key) return issue.id;
+    }
+    return QString();
+}
+
+bool BugShareStore::setPublished(const BugShareIssue& issue, const QString& id, BugShareIssue& current)
+{
+    const int index = indexOf(issue.projectId, issue.projectKey, issue.key);
+    if (index < 0) return false;
+    mIssues[index].id = id;
+    current = mIssues[index];
+    save();
+    return true;
+}
+
+bool BugShareStore::shareProject(const QString& projectKey, const QString& projectId, QString* error)
+{
+    for (BugShareIssue& issue : mIssues)
+    {
+        if (issue.projectId.isEmpty() && issue.projectKey == projectKey) issue.projectId = projectId;
+    }
+    return save(error);
 }
 
 void BugShareStore::load()
@@ -140,7 +243,7 @@ bool BugShareStore::save(QString* error) const
     QJsonArray array;
     for (const BugShareIssue& issue : mIssues)
     {
-        array.append(issue.toJson());
+        if (issue.id.isEmpty()) array.append(issue.toJson());
     }
     const QString path = QString::fromStdString(RsAccounts::AccountDirectory() + "/bugshare_issues.json");
     QSaveFile file(path);

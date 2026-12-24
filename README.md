@@ -18,13 +18,26 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Plan on the Timeline in weeks, months or quarters. Drag a bar to change its dates, and see the progress of every epic.
 - Navigate between project Board, Timeline, and Issues views.
 - Filter issues by text and persist local test data in the RetroShare profile.
-- Exchange project and bug data through the plugin's GXS service layer.
+- Share projects, their issues and their label colors through GXS: with everybody, with a circle or with a node group. Other projects stay on this computer.
+- Subscribe to the projects of friends, report issues in them and follow the changes.
+- See the number of new and changed issues on the BugShare button and on the buttons of every project. These issues are bold until they are opened or all are marked as read.
+
+## Sharing
+
+A project is a GXS group. An issue is a message in that group, and every later change is a reply to it with the changed fields.
+
+- Choose the *Message distribution* when creating or editing a project: *Public*, *Restricted to Circle* or *Restricted node group*. This shares the project with its issues. The distribution of a shared project cannot be changed.
+- In a project for a circle, the owner and the reporters must be members of the circle.
+- Projects of friends appear under *Other projects*. Subscribe to one to receive its issues.
+- Every subscriber can report issues. The project owner, the reporter and the assignee can change an issue. Only the project owner and the reporter can delete it.
+- Issues and changes are signed with the GXS identity of their author. Changes from anybody without the right to make them are ignored.
 
 ## Project layout
 
 ```text
 BugSharePlugin.*             RetroShare plugin entry point
 BugShareIssue.*              Local bug data model
+BugShareSharing.*            Conversion between issues and GXS messages, and the rights
 BugShareStore.*              Local issue persistence
 gui/BugSharePage.*           Main BugShare page
 gui/BugShareAssigneeChooser.* Assignee list with own identities and contacts
@@ -33,6 +46,7 @@ gui/BugShareBoard.*          Board with a column of cards per status
 gui/BugShareColors.h         Colors that suit the light and dark styles
 gui/BugShareDateChooser.*    Field to pick or clear a date
 gui/BugShareEpicChooser.*    Field to pick the epic of an issue
+gui/BugShareExchange.*       Loads and publishes shared projects and issues
 gui/BugShareIssueDialog.*    Create-bug dialog and form
 gui/BugShareIssuePanel.*     Bug details, edit and delete panel
 gui/BugShareLabelChooser.*   Field to pick, add and color labels
@@ -40,6 +54,7 @@ gui/BugShareLabels.*         Label colors and drawing of label tags
 gui/BugSharePopup.*          Placement of the chooser popups
 gui/BugShareProjectDialog.*  Create/edit-project dialog and form
 gui/BugShareTimeline.*       Timeline with a bar per issue
+gui/BugShareUserNotify.*     Number of unread issues on the BugShare button of RetroShare
 interface/                   BugShare service data types
 services/                    GXS service and serializers
 gui/images/                  Plugin logo, button icons and license information
@@ -53,4 +68,4 @@ BugShare is built as part of the RetroShare plugin build. The qmake project is `
 
 BugShare source code is distributed under the GNU Affero General Public License, version 3 or later, consistent with RetroShare's plugin sources.
 
-The BugShare logo in `gui/images/bugshare-plugin-logo.png` is released under CC0 1.0. See `gui/images/LICENSE-CC0.txt` for the asset notice.
+The BugShare logo in `gui/images/bugshare-logo.png`, its orange version `bugshare-notify.png` for new issues and the large original `bugshare-plugin-logo.png` are released under CC0 1.0. The original is only kept in the sources and is not built into the plugin. See `gui/images/LICENSE-CC0.txt` for the asset notice.

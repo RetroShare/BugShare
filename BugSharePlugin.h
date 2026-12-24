@@ -41,7 +41,6 @@ private:
 	mutable class RsGxsNetService *mNetwork;
 	RsNxsNetMgr* mNxsMgr;
 	RsGixs* mGixs;
-	RsReputations* mReputations;
 	RsGcxs* mCircles;
 	RsGxsIdExchange* mIds;
 	PgpAuxUtils* mPgp;

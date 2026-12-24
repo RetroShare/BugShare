@@ -31,23 +31,16 @@ namespace rsbugshare
         RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_NAME, project.name, "project.name");
         RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_KEY, project.key, "project.key");
         RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_DESCR, project.description, "project.description");
-        RsTypeSerializer::serial_process(job, context, project.publicProject, "project.publicProject");
+        RsTypeSerializer::serial_process(job, context, project.labelColors, "project.labelColors");
     }
 
     void RsGxsBugShareBugItem::clear()
     {
-        bug = BugShareBug();
+        fields.clear();
     }
 
     void RsGxsBugShareBugItem::serial_process(RsGenericSerializer::SerializeJob job, RsGenericSerializer::SerializeContext& context)
     {
-        RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_NAME, bug.summary, "bug.summary");
-        RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_DESCR, bug.description, "bug.description");
-        RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_CATEGORY, bug.priority, "bug.priority");
-        RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_HASH_TAG, bug.severity, "bug.severity");
-        RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_DESCR, bug.status, "bug.status");
-        RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_NAME, bug.assignee, "bug.assignee");
-        RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_HASH_TAG, bug.labels, "bug.labels");
-        RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_KEY, bug.projectKey, "bug.projectKey");
+        RsTypeSerializer::serial_process(job, context, fields, "fields");
     }
 }

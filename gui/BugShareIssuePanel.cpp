@@ -79,6 +79,27 @@ void BugShareIssuePanel::setIssue(const BugShareIssue& issue)
     updateButtons();
 }
 
+BugShareIssue BugShareIssuePanel::originalIssue() const
+{
+    // From the form, because it can write a value in another way, such as the labels
+    return BugShareIssue::fromJson(mShown);
+}
+
+void BugShareIssuePanel::setPermissions(bool canEdit, bool canDelete)
+{
+    mCanEdit = canEdit;
+    mUi->summaryEdit->setReadOnly(!canEdit);
+    mUi->descriptionEdit->setReadOnly(!canEdit);
+    for (QWidget* field : QList<QWidget*>{mUi->typeCombo, mUi->statusCombo, mUi->priorityCombo, mUi->severityCombo, mUi->assigneeChooser, mUi->labelsChooser, mUi->startChooser, mUi->dueChooser})
+    {
+        field->setEnabled(canEdit);
+    }
+    mUi->permissionLabel->setVisible(!canEdit);
+    mUi->saveButton->setVisible(canEdit);
+    mUi->deleteButton->setVisible(canDelete);
+    updateButtons();
+}
+
 BugShareIssue BugShareIssuePanel::issue() const
 {
     BugShareIssue result = mIssue;
@@ -114,7 +135,7 @@ void BugShareIssuePanel::updateReporter()
 void BugShareIssuePanel::updateButtons()
 {
     mUi->saveButton->setEnabled(isModified());
-    mUi->epicChooser->setEnabled(!issue().isEpic());
+    mUi->epicChooser->setEnabled(mCanEdit && !issue().isEpic());
 }
 
 void BugShareIssuePanel::selectValue(QComboBox* combo, const QString& value)

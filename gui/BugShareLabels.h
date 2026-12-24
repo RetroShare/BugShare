@@ -32,6 +32,11 @@ public:
     QColor color(const QString& label) const;
     bool setColor(const QString& label, const QColor& color, QString* error = nullptr);
 
+    // Colors the user has chosen, by lower case label
+    QHash<QString, QColor> chosenColors() const;
+    // Colors that came with the open project. A color chosen by the user goes first.
+    void setProjectColors(const QHash<QString, QColor>& colors);
+
     // Labels of the open project, offered when the user picks labels
     void setKnownLabels(const QStringList& labels);
     QStringList knownLabels() const;
@@ -41,11 +46,13 @@ public:
     static int tagHeight(const QFont& font);
 signals:
     void colorsChanged();
+    void colorChosen();
 private:
     explicit BugShareLabels(QObject* parent);
     void load();
     bool save(QString* error) const;
     QHash<QString, QColor> mColors; // Chosen colors by lower case label
+    QHash<QString, QColor> mProjectColors;
     QStringList mKnownLabels;
 };
 

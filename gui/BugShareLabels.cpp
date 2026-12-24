@@ -80,6 +80,8 @@ QColor BugShareLabels::color(const QString& label) const
     const QString key = label.toLower();
     const auto chosen = mColors.constFind(key);
     if (chosen != mColors.constEnd()) return chosen.value();
+    const auto shared = mProjectColors.constFind(key);
+    if (shared != mProjectColors.constEnd()) return shared.value();
 
     // FNV-1a, because the result of qHash() can differ between runs
     quint32 hash = 2166136261u;
@@ -97,7 +99,20 @@ bool BugShareLabels::setColor(const QString& label, const QColor& color, QString
         return false;
     }
     emit colorsChanged();
+    emit colorChosen();
     return true;
+}
+
+QHash<QString, QColor> BugShareLabels::chosenColors() const
+{
+    return mColors;
+}
+
+void BugShareLabels::setProjectColors(const QHash<QString, QColor>& colors)
+{
+    if (colors == mProjectColors) return;
+    mProjectColors = colors;
+    emit colorsChanged();
 }
 
 void BugShareLabels::setKnownLabels(const QStringList& labels)
