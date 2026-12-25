@@ -31,6 +31,9 @@ class QVBoxLayout;
 class BugShareBoard;
 class BugShareExchange;
 class BugShareIssuePanel;
+class BugShareNavigationItem;
+class BugShareNavigationLabel;
+class BugShareProjectTile;
 class BugShareTimeline;
 
 class BugSharePage : public MainPage
@@ -68,6 +71,7 @@ private:
     QWidget* createNavigation();
     QWidget* createContent();
     void showProjectButtons();
+    void showProjectHeader();
     void showOtherProjects(const QList<rsbugshare::BugShareProject>& projects);
     int indexOfProject(const QString& projectId) const;
     void selectActiveProject();
@@ -99,7 +103,7 @@ private:
     bool mLoadedOnce = false;
     QSet<QString> mPublishingProjects; // Keys
     QList<rsbugshare::BugShareProject> mProjects;
-    QList<QToolButton*> mProjectButtons; // Same order as mProjects
+    QList<BugShareNavigationItem*> mProjectButtons; // Same order as mProjects
     QHash<QString, QSet<QString>> mUnread; // IDs of the unread issues by project ID
     int mActiveProject = -1;
     View mView = ViewIssues;
@@ -108,11 +112,15 @@ private:
     QVBoxLayout* mProjectListLayout = nullptr;
     QVBoxLayout* mOtherProjectsLayout = nullptr;
     QScrollArea* mOtherProjectsArea = nullptr;
-    QToolButton* mBack = nullptr;
+    QWidget* mProjectList = nullptr;
+    QWidget* mProjectNavigation = nullptr;
+    BugShareNavigationItem* mBack = nullptr;
+    BugShareNavigationItem* mIssuesItem = nullptr;
+    BugShareProjectTile* mProjectTile = nullptr;
+    BugShareNavigationLabel* mProjectName = nullptr;
+    BugShareNavigationLabel* mProjectInfo = nullptr;
     QToolButton* mEditProject = nullptr;
-    QToolButton* mUnsubscribe = nullptr;
-    QLabel* mProjectHeader = nullptr;
-    QWidget* mProjectActions = nullptr;
+    QWidget* mSubscription = nullptr;
     QButtonGroup* mViewButtons = nullptr;
     QLabel* mViewTitle = nullptr;
     QLineEdit* mFilter = nullptr;

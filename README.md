@@ -20,7 +20,7 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Filter issues by text and persist local test data in the RetroShare profile.
 - Share projects, their issues and their label colors through GXS: with everybody, with a circle or with a node group. Other projects stay on this computer.
 - Subscribe to the projects of friends, report issues in them and follow the changes.
-- See the number of new and changed issues on the BugShare button and on the buttons of every project. These issues are bold until they are opened or all are marked as read.
+- See the number of new and changed issues on the BugShare button and beside every project. These issues are bold until they are opened or all are marked as read.
 
 ## Sharing
 
@@ -51,6 +51,7 @@ gui/BugShareIssueDialog.*    Create-bug dialog and form
 gui/BugShareIssuePanel.*     Bug details, edit and delete panel
 gui/BugShareLabelChooser.*   Field to pick, add and color labels
 gui/BugShareLabels.*         Label colors and drawing of label tags
+gui/BugShareNavigation.*     Rows, headings and project tiles of the left navigation
 gui/BugSharePopup.*          Placement of the chooser popups
 gui/BugShareProjectDialog.*  Create/edit-project dialog and form
 gui/BugShareTimeline.*       Timeline with a bar per issue

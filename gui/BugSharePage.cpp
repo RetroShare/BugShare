@@ -15,6 +15,7 @@
 #include "BugShareIssueDialog.h"
 #include "BugShareIssuePanel.h"
 #include "BugShareLabels.h"
+#include "BugShareNavigation.h"
 #include "BugShareProjectDialog.h"
 #include "BugShareSharing.h"
 #include "BugShareTimeline.h"
@@ -121,14 +122,25 @@ namespace
         }
     }
 
-    QToolButton* createNavigationButton(const QString& text, QWidget* parent)
+    QToolButton* createIconButton(const QString& icon, const QString& toolTip, QWidget* parent)
     {
         QToolButton* button = new QToolButton(parent);
-        button->setText(text);
-        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        button->setMinimumHeight(28);
+        button->setAutoRaise(true);
+        button->setIcon(QIcon(icon));
+        button->setIconSize(QSize(18, 18));
+        button->setToolTip(toolTip);
         return button;
+    }
+
+    // A heading above the rows of the navigation, in line with their icons
+    QWidget* createNavigationHeading(const QString& text, QWidget* parent)
+    {
+        BugShareNavigationLabel* heading = new BugShareNavigationLabel(BugShareNavigationLabel::Heading, text, parent);
+        QWidget* row = new QWidget(parent);
+        QHBoxLayout* layout = new QHBoxLayout(row);
+        layout->setContentsMargins(10, 14, 10, 4);
+        layout->addWidget(heading);
+        return row;
     }
 
     // Restores the splitter from the settings and saves it whenever the user moves it
@@ -152,7 +164,12 @@ BugSharePage::BugSharePage(QWidget* parent) : MainPage(parent)
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({220, 900});
     rememberSplitter(splitter, "bugshare/mainSplitter");
+    // A thin line, also in the styles where both sides have the same color. After the settings, which contain the width too.
+    splitter->setObjectName("bugshareSplitter");
+    splitter->setStyleSheet("QSplitter#bugshareSplitter::handle { background: rgba(127, 127, 127, 90); image: none; margin: 0; padding: 0; }");
+    splitter->setHandleWidth(1);
     QHBoxLayout* root = new QHBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
     root->addWidget(splitter);
 
     loadProjects();
@@ -167,9 +184,10 @@ BugSharePage::BugSharePage(QWidget* parent) : MainPage(parent)
 QWidget* BugSharePage::createNavigation()
 {
     QFrame* navigation = new QFrame(this);
-    navigation->setMinimumWidth(170);
+    navigation->setMinimumWidth(200);
     QVBoxLayout* layout = new QVBoxLayout(navigation);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(8, 8, 8, 8);
+    layout->setSpacing(2);
 
     QLabel* brandIcon = new QLabel(navigation);
     brandIcon->setPixmap(QPixmap(":/bugshare/gui/images/bugshare-logo.png").scaled(22, 22, Qt::KeepAspectRatio, Qt::SmoothTransformation));
@@ -178,83 +196,103 @@ QWidget* BugSharePage::createNavigation()
     brandFont.setBold(true);
     brandFont.setPointSize(14);
     brand->setFont(brandFont);
-    QToolButton* createButton = new QToolButton(navigation);
-    createButton->setIcon(QIcon(":/bugshare/gui/images/project-create.png"));
-    createButton->setIconSize(QSize(18, 18));
-    createButton->setToolTip(tr("Create project"));
+    QToolButton* createButton = createIconButton(":/bugshare/gui/images/project-create.png", tr("Create project"), navigation);
     connect(createButton, &QToolButton::clicked, this, &BugSharePage::createProject);
     QHBoxLayout* brandLayout = new QHBoxLayout;
+    brandLayout->setContentsMargins(10, 4, 4, 4);
+    brandLayout->setSpacing(8);
     brandLayout->addWidget(brandIcon);
     brandLayout->addWidget(brand);
     brandLayout->addStretch();
     brandLayout->addWidget(createButton);
     layout->addLayout(brandLayout);
 
-    mProjectHeader = new QLabel(navigation);
-    mProjectHeader->setTextFormat(Qt::PlainText);
-    QFont projectFont = mProjectHeader->font();
-    projectFont.setBold(true);
-    projectFont.setPointSize(16);
-    mProjectHeader->setFont(projectFont);
-    mProjectHeader->setMinimumHeight(34);
-    layout->addWidget(mProjectHeader);
-
     // Shown while a project is open
-    mProjectActions = new QWidget(navigation);
-    QVBoxLayout* actionsLayout = new QVBoxLayout(mProjectActions);
-    actionsLayout->setContentsMargins(0, 0, 0, 0);
-    QToolButton* backButton = createNavigationButton(tr("‹ Projects"), mProjectActions);
-    mBack = backButton;
-    connect(backButton, &QToolButton::clicked, this, &BugSharePage::closeProject);
-    QToolButton* editButton = new QToolButton(mProjectActions);
-    mEditProject = editButton;
-    editButton->setIcon(QIcon(":/bugshare/gui/images/project-edit.png"));
-    editButton->setIconSize(QSize(18, 18));
-    editButton->setToolTip(tr("Edit project"));
-    editButton->setMaximumWidth(32);
-    connect(editButton, &QToolButton::clicked, this, &BugSharePage::editProject);
-    QHBoxLayout* backLayout = new QHBoxLayout;
-    backLayout->addWidget(backButton);
-    backLayout->addWidget(editButton);
-    actionsLayout->addLayout(backLayout);
+    mProjectNavigation = new QWidget(navigation);
+    QVBoxLayout* projectLayout = new QVBoxLayout(mProjectNavigation);
+    projectLayout->setContentsMargins(0, 0, 0, 0);
+    projectLayout->setSpacing(2);
+    mBack = new BugShareNavigationItem(tr("All projects"), mProjectNavigation);
+    mBack->setSymbol(":/bugshare/gui/images/nav-back.png");
+    connect(mBack, &BugShareNavigationItem::clicked, this, &BugSharePage::closeProject);
+    projectLayout->addWidget(mBack);
 
+    mProjectTile = new BugShareProjectTile(32, mProjectNavigation);
+    mProjectName = new BugShareNavigationLabel(BugShareNavigationLabel::Title, QString(), mProjectNavigation);
+    mProjectInfo = new BugShareNavigationLabel(BugShareNavigationLabel::Muted, QString(), mProjectNavigation);
+    mEditProject = createIconButton(":/bugshare/gui/images/project-edit.png", tr("Edit project"), mProjectNavigation);
+    connect(mEditProject, &QToolButton::clicked, this, &BugSharePage::editProject);
+    QVBoxLayout* namesLayout = new QVBoxLayout;
+    namesLayout->setSpacing(0);
+    namesLayout->addWidget(mProjectName);
+    namesLayout->addWidget(mProjectInfo);
+    QHBoxLayout* headerLayout = new QHBoxLayout;
+    headerLayout->setContentsMargins(10, 10, 4, 0);
+    headerLayout->setSpacing(10);
+    headerLayout->addWidget(mProjectTile);
+    headerLayout->addLayout(namesLayout, 1);
+    headerLayout->addWidget(mEditProject);
+    projectLayout->addLayout(headerLayout);
+
+    projectLayout->addWidget(createNavigationHeading(tr("PLANNING"), mProjectNavigation));
     mViewButtons = new QButtonGroup(this);
-    const QList<QPair<View, QString>> views = {{ViewTimeline, tr("Timeline")}, {ViewBoard, tr("Board")}, {ViewIssues, tr("Issues")}};
-    for (const QPair<View, QString>& view : views)
+    const auto addView = [this, projectLayout](View view, const QString& text, const QString& symbol)
     {
-        QToolButton* button = createNavigationButton(view.second, mProjectActions);
-        button->setCheckable(true);
-        mViewButtons->addButton(button, view.first);
-        actionsLayout->addWidget(button);
-        const View target = view.first;
-        connect(button, &QToolButton::clicked, this, [this, target]()
+        BugShareNavigationItem* item = new BugShareNavigationItem(text, mProjectNavigation);
+        item->setSymbol(symbol);
+        item->setCheckable(true);
+        mViewButtons->addButton(item, view);
+        projectLayout->addWidget(item);
+        connect(item, &BugShareNavigationItem::clicked, this, [this, view]()
         {
-            if (target != mView && !leaveIssue())
+            if (view != mView && !leaveIssue())
             {
                 mViewButtons->button(mView)->setChecked(true);
                 return;
             }
-            showView(target);
+            showView(view);
         });
-    }
-    mUnsubscribe = createNavigationButton(tr("Unsubscribe"), mProjectActions);
-    connect(mUnsubscribe, &QToolButton::clicked, this, &BugSharePage::unsubscribeProject);
-    actionsLayout->addWidget(mUnsubscribe);
-    layout->addWidget(mProjectActions);
+        return item;
+    };
+    addView(ViewTimeline, tr("Timeline"), ":/bugshare/gui/images/nav-timeline.png");
+    addView(ViewBoard, tr("Board"), ":/bugshare/gui/images/nav-board.png");
+    mIssuesItem = addView(ViewIssues, tr("Issues"), ":/bugshare/gui/images/nav-issues.png");
 
+    // Only for the projects of others
+    mSubscription = new QWidget(mProjectNavigation);
+    QVBoxLayout* subscriptionLayout = new QVBoxLayout(mSubscription);
+    subscriptionLayout->setContentsMargins(0, 0, 0, 0);
+    subscriptionLayout->setSpacing(2);
+    subscriptionLayout->addWidget(createNavigationHeading(tr("SUBSCRIPTION"), mSubscription));
+    BugShareNavigationItem* unsubscribe = new BugShareNavigationItem(tr("Unsubscribe"), mSubscription);
+    unsubscribe->setSymbol(":/bugshare/gui/images/nav-unsubscribe.png");
+    connect(unsubscribe, &BugShareNavigationItem::clicked, this, &BugSharePage::unsubscribeProject);
+    subscriptionLayout->addWidget(unsubscribe);
+    projectLayout->addWidget(mSubscription);
+    layout->addWidget(mProjectNavigation);
+
+    // Shown while no project is open
+    mProjectList = new QWidget(navigation);
+    QVBoxLayout* listLayout = new QVBoxLayout(mProjectList);
+    listLayout->setContentsMargins(0, 0, 0, 0);
+    listLayout->setSpacing(2);
+    listLayout->addWidget(createNavigationHeading(tr("YOUR PROJECTS"), mProjectList));
     mProjectListLayout = new QVBoxLayout;
-    layout->addLayout(mProjectListLayout);
+    listLayout->addLayout(mProjectListLayout);
+    layout->addWidget(mProjectList);
 
-    layout->addSpacing(12);
-    layout->addWidget(new QLabel(tr("OTHER PROJECTS"), navigation));
+    layout->addWidget(createNavigationHeading(tr("OTHER PROJECTS"), navigation));
     QWidget* otherProjects = new QWidget(navigation);
     mOtherProjectsLayout = new QVBoxLayout(otherProjects);
-    mOtherProjectsLayout->setContentsMargins(0, 0, 0, 0);
+    mOtherProjectsLayout->setContentsMargins(10, 0, 4, 0);
     QScrollArea* otherArea = new QScrollArea(navigation);
     otherArea->setFrameShape(QFrame::NoFrame);
     otherArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     otherArea->setWidgetResizable(true);
     otherArea->setWidget(otherProjects);
+    // Some styles give every scroll area a border, which would also cut off the last project
+    otherArea->setObjectName("otherProjects");
+    otherArea->setStyleSheet("QScrollArea#otherProjects { border: none; padding: 0; margin: 0; }");
     layout->addWidget(otherArea, 1);
     layout->addStretch(); // Takes only the room that the list does not need
     mOtherProjectsArea = otherArea;
@@ -266,8 +304,12 @@ QWidget* BugSharePage::createContent()
 {
     QWidget* content = new QWidget(this);
     QVBoxLayout* pageLayout = new QVBoxLayout(content);
+    pageLayout->setContentsMargins(0, 0, 0, 0);
 
     mEmptyView = new QWidget(content);
+    // White in the light styles, which sets the welcome page apart from the navigation
+    mEmptyView->setBackgroundRole(QPalette::Base);
+    mEmptyView->setAutoFillBackground(true);
     QVBoxLayout* emptyLayout = new QVBoxLayout(mEmptyView);
     emptyLayout->setAlignment(Qt::AlignCenter);
     QLabel* logo = new QLabel(mEmptyView);
@@ -293,7 +335,6 @@ QWidget* BugSharePage::createContent()
 
     mProjectView = new QWidget(content);
     QVBoxLayout* projectLayout = new QVBoxLayout(mProjectView);
-    projectLayout->setContentsMargins(0, 0, 0, 0);
     mViewTitle = new QLabel(mProjectView);
     QFont titleFont = mViewTitle->font();
     titleFont.setBold(true);
@@ -370,13 +411,32 @@ void BugSharePage::showProjectButtons()
     mProjectButtons.clear();
     for (const rsbugshare::BugShareProject& project : mProjects)
     {
-        QToolButton* button = createNavigationButton(projectText(project), mProjectHeader->parentWidget());
-        connect(button, &QToolButton::clicked, this, [this, button]() { openProject(mProjectButtons.indexOf(button)); });
-        button->setVisible(mActiveProject < 0);
-        mProjectButtons.append(button);
-        mProjectListLayout->addWidget(button);
+        BugShareNavigationItem* item = new BugShareNavigationItem(QString::fromStdString(project.name), mProjectList);
+        item->setProject(QString::fromStdString(project.name), QString::fromStdString(project.key));
+        connect(item, &BugShareNavigationItem::clicked, this, [this, item]() { openProject(mProjectButtons.indexOf(item)); });
+        mProjectButtons.append(item);
+        mProjectListLayout->addWidget(item);
+    }
+    if (mProjects.isEmpty())
+    {
+        BugShareNavigationLabel* none = new BugShareNavigationLabel(BugShareNavigationLabel::Muted, tr("No projects yet"), mProjectList);
+        none->setContentsMargins(10, 0, 10, 0);
+        mProjectListLayout->addWidget(none);
     }
     showUnread();
+}
+
+// Shows the name of the open project and who can see it
+void BugSharePage::showProjectHeader()
+{
+    const rsbugshare::BugShareProject& project = mProjects[mActiveProject];
+    const QString name = QString::fromStdString(project.name);
+    const QString key = QString::fromStdString(project.key);
+    mProjectTile->setProject(name, key);
+    mProjectName->setText(name);
+    mProjectName->setToolTip(name.toHtmlEscaped());
+    const QString state = project.groupId.isNull() ? tr("Not shared") : project.own ? tr("Shared") : tr("Subscribed");
+    mProjectInfo->setText(key + QString::fromUtf8(" · ") + state);
 }
 
 UserNotify* BugSharePage::createUserNotify(QObject* parent)
@@ -391,26 +451,25 @@ int BugSharePage::unreadCount() const
     return count;
 }
 
-// Shows the number of unread issues on the project and Issues buttons and lets RetroShare show it on the BugShare button
+// Shows the number of unread issues on the project and Issues rows and lets RetroShare show it on the BugShare button
 void BugSharePage::showUnread()
 {
-    const auto setCount = [](QToolButton* button, const QString& text, int count)
+    const auto setCount = [](BugShareNavigationItem* item, int count, const QString& toolTip = QString())
     {
-        button->setText(count > 0 ? QString("%1 (%2)").arg(text).arg(count) : text);
-        QFont font = button->font();
-        font.setBold(count > 0);
-        button->setFont(font);
-        button->setToolTip(count > 0 ? tr("%1 new or changed issue(s)").arg(count) : QString());
+        item->setCount(count);
+        const QString unread = count > 0 ? tr("%1 new or changed issue(s)").arg(count) : QString();
+        item->setToolTip(toolTip.isEmpty() || unread.isEmpty() ? toolTip + unread : toolTip + "\n" + unread);
+        item->setAccessibleDescription(unread);
     };
     // The buttons are made again after a change of the projects
     for (int i = 0; i < qMin(mProjectButtons.size(), mProjects.size()); ++i)
     {
-        setCount(mProjectButtons[i], projectText(mProjects[i]), mUnread.value(idText(mProjects[i].groupId)).size());
+        setCount(mProjectButtons[i], mUnread.value(idText(mProjects[i].groupId)).size(), projectText(mProjects[i]));
     }
     // The other projects are not visible while a project is open
     const int inActive = mActiveProject < 0 ? 0 : mUnread.value(idText(mProjects[mActiveProject].groupId)).size();
-    setCount(mBack, tr("‹ Projects"), unreadCount() - inActive);
-    setCount(static_cast<QToolButton*>(mViewButtons->button(ViewIssues)), tr("Issues"), inActive);
+    setCount(mBack, unreadCount() - inActive);
+    setCount(mIssuesItem, inActive);
     mMarkAllRead->setVisible(inActive > 0);
     emit unreadChanged();
 }
@@ -457,7 +516,7 @@ void BugSharePage::showOtherProjects(const QList<rsbugshare::BugShareProject>& p
     QWidget* parent = mOtherProjectsLayout->parentWidget();
     if (projects.isEmpty())
     {
-        QLabel* none = new QLabel(tr("No projects received"), parent);
+        BugShareNavigationLabel* none = new BugShareNavigationLabel(BugShareNavigationLabel::Muted, tr("No projects received"), parent);
         mOtherProjectsLayout->addWidget(none);
         none->show(); // The size hint below leaves out widgets that are not shown yet
     }
@@ -466,10 +525,10 @@ void BugSharePage::showOtherProjects(const QList<rsbugshare::BugShareProject>& p
         QWidget* row = new QWidget(parent);
         QHBoxLayout* rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
-        QLabel* name = new QLabel(projectText(project), row);
-        name->setTextFormat(Qt::PlainText);
-        // A long name must not widen the navigation
-        name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        rowLayout->setSpacing(10);
+        BugShareProjectTile* tile = new BugShareProjectTile(20, row);
+        tile->setProject(QString::fromStdString(project.name), QString::fromStdString(project.key));
+        BugShareNavigationLabel* name = new BugShareNavigationLabel(BugShareNavigationLabel::Text, QString::fromStdString(project.name), row);
         const QString owner = BugShareIssue::identityName(project.ownerId.isNull() ? QString() : QString::fromStdString(project.ownerId.toStdString()));
         name->setToolTip("<p>" + projectText(project).toHtmlEscaped() + "</p><p>" + tr("Owner: %1").arg(owner.isEmpty() ? tr("Unknown") : owner).toHtmlEscaped()
             + "</p><p>" + QString::fromStdString(project.description).left(500).toHtmlEscaped() + "</p>");
@@ -487,6 +546,7 @@ void BugSharePage::showOtherProjects(const QList<rsbugshare::BugShareProject>& p
                 QMessageBox::warning(this, tr("BugShare"), tr("Could not subscribe to the project."));
             });
         });
+        rowLayout->addWidget(tile);
         rowLayout->addWidget(name, 1);
         rowLayout->addWidget(button);
         mOtherProjectsLayout->addWidget(row);
@@ -524,7 +584,8 @@ void BugSharePage::selectActiveProject()
     mStore.setProject(idText(project.groupId), activeProjectKey());
     BugShareLabels::instance()->setProjectColors(toColors(project.labelColors));
     mEditProject->setVisible(!others);
-    mUnsubscribe->setVisible(others);
+    mSubscription->setVisible(others);
+    showProjectHeader();
 }
 
 // Shows what GXS has now
@@ -591,7 +652,6 @@ void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, 
         else
         {
             selectActiveProject();
-            mProjectHeader->setText(QString::fromStdString("●  " + mProjects[active].name));
             if (!mSelectedKey.isEmpty())
             {
                 // The key can change if somebody else used it first
@@ -803,7 +863,7 @@ void BugSharePage::editProject()
         QMessageBox::warning(this, tr("Edit project"), error);
         return;
     }
-    mProjectHeader->setText(QString::fromStdString("●  " + project.name));
+    showProjectHeader();
     showProjectButtons();
     if (project.shared) shareProject();
 }
@@ -814,10 +874,8 @@ void BugSharePage::openProject(int index)
     closeIssue();
     mActiveProject = index;
     selectActiveProject();
-    for (QToolButton* button : mProjectButtons) button->hide();
-    mProjectHeader->setText(QString::fromStdString("●  " + mProjects[index].name));
-    mProjectHeader->show();
-    mProjectActions->show();
+    mProjectList->hide();
+    mProjectNavigation->show();
     mEmptyView->hide();
     mProjectView->show();
     {
@@ -834,9 +892,8 @@ void BugSharePage::closeProject()
     if (!leaveIssue()) return;
     closeIssue();
     mActiveProject = -1;
-    mProjectHeader->hide();
-    mProjectActions->hide();
-    for (QToolButton* button : mProjectButtons) button->show();
+    mProjectNavigation->hide();
+    mProjectList->show();
     mProjectView->hide();
     mEmptyView->show();
 }
