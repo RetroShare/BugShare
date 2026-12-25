@@ -21,6 +21,9 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Show the issues of a project as cards on the Board and drag them between To do, In progress, In review and Done.
 - Give issues a start and a due date and add them to an epic.
 - Plan on the Timeline in weeks, months or quarters. Drag a bar to change its dates, and see the progress of every epic.
+- Open an issue in a window of its own with a right click in the Issues list.
+- Comment on the open issue below the list, in an area with a movable border, and see in its History who changed what and when.
+- Read in a bar at the bottom who commented on, assigned or changed an issue since the last visit. A click on the key opens the issue.
 - Navigate between project Board, Timeline, and Issues views.
 - Filter issues by text and persist local test data in the RetroShare profile.
 - Share projects, their issues and their label colors through GXS: with everybody, with a circle or with a node group. Other projects stay on this computer.
@@ -35,17 +38,20 @@ A project is a GXS group. An issue is a message in that group, and every later c
 - In a project for a circle, the owner and the reporters must be members of the circle.
 - Projects of friends appear under *Other projects*. Subscribe to one to receive its issues.
 - Every subscriber can report issues. The project owner, the reporter and the assignee can change an issue. Only the project owner and the reporter can delete it.
-- Issues and changes are signed with the GXS identity of their author. Changes from anybody without the right to make them are ignored.
+- Every subscriber can comment. Comments written before a project is shared are shared with it, but the earlier history of its issues stays behind.
+- Issues, comments and changes are signed with the GXS identity of their author. Changes from anybody without the right to make them are ignored.
 
 ## Project layout
 
 ```text
 BugSharePlugin.*             RetroShare plugin entry point
+BugShareActivity.*           Comments and changes of an issue, and their texts
 BugShareFile.*               JSON files in the RetroShare profile, damaged files are kept
 BugShareIssue.*              Local bug data model
 BugShareSharing.*            Conversion between issues and GXS messages, and the rights
 BugShareStore.*              Local issue persistence
 gui/BugSharePage.*           Main BugShare page
+gui/BugShareActivityView.*   Comments and history of the open issue below the issues
 gui/BugShareAssigneeChooser.* Assignee list with own identities and contacts
 gui/BugShareAvatars.*        Avatars of GXS identities
 gui/BugShareBoard.*          Board with a column of cards per status
@@ -56,9 +62,11 @@ gui/BugShareExchange.*       Loads and publishes shared projects and issues
 gui/BugShareIndicators.*     Priority icons and status tags
 gui/BugShareIssueDialog.*    Create-bug dialog and form
 gui/BugShareIssuePanel.*     Bug details, edit and delete panel
+gui/BugShareIssueWindow.*    One issue with its comments and history in its own window
 gui/BugShareLabelChooser.*   Field to pick, add and color labels
 gui/BugShareLabels.*         Label colors and drawing of label tags
 gui/BugShareNavigation.*     Rows, headings and project tiles of the left navigation
+gui/BugShareNoticeBar.*      Bar that says who changed what
 gui/BugSharePopup.*          Placement of the chooser popups
 gui/BugShareProjectDialog.*  Create/edit-project dialog and form
 gui/BugShareStatusColorsDialog.* Setting for the status colors

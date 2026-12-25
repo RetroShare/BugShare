@@ -76,14 +76,16 @@ namespace
         const char* status;
         QColor background;
         QColor text;
+        QColor darkBackground;
+        QColor darkText;
     };
 
-    // Pale tags with colored text
+    // Pale tags with colored text, and the reverse in the dark styles
     const TagColors DEFAULT_COLORS[] = {
-        {"To do", QColor(0xf1, 0xf2, 0xf4), QColor(0x44, 0x54, 0x6f)},
-        {"In progress", QColor(0xe9, 0xf2, 0xff), QColor(0x00, 0x55, 0xcc)},
-        {"In review", QColor(0xf3, 0xf0, 0xff), QColor(0x5e, 0x4d, 0xb2)},
-        {"Done", QColor(0xdf, 0xfc, 0xf0), QColor(0x21, 0x6e, 0x4e)}
+        {"To do", QColor(0xf1, 0xf2, 0xf4), QColor(0x44, 0x54, 0x6f), QColor(0x45, 0x4f, 0x59), QColor(0xc7, 0xd1, 0xdb)},
+        {"In progress", QColor(0xe9, 0xf2, 0xff), QColor(0x00, 0x55, 0xcc), QColor(0x09, 0x32, 0x6c), QColor(0x85, 0xb8, 0xff)},
+        {"In review", QColor(0xf3, 0xf0, 0xff), QColor(0x5e, 0x4d, 0xb2), QColor(0x35, 0x2c, 0x63), QColor(0xb8, 0xac, 0xf6)},
+        {"Done", QColor(0xdf, 0xfc, 0xf0), QColor(0x21, 0x6e, 0x4e), QColor(0x16, 0x4b, 0x35), QColor(0x7e, 0xe2, 0xb8)}
     };
 
     QFont tagFont(QFont font)
@@ -122,19 +124,20 @@ QIcon BugShareIndicators::priorityIcon(const QString& priority)
     return icon;
 }
 
-QColor BugShareIndicators::statusColor(const QString& status)
+QColor BugShareIndicators::statusColor(const QString& status, const QPalette& palette)
 {
     const QColor color(QSettings().value(statusSetting(status)).toString());
-    return color.isValid() ? color : defaultStatusColor(status);
+    return color.isValid() ? color : defaultStatusColor(status, palette);
 }
 
-QColor BugShareIndicators::defaultStatusColor(const QString& status)
+QColor BugShareIndicators::defaultStatusColor(const QString& status, const QPalette& palette)
 {
+    const bool dark = qGray(palette.color(QPalette::Base).rgb()) < 128;
     for (const TagColors& colors : DEFAULT_COLORS)
     {
-        if (status == QLatin1String(colors.status)) return colors.background;
+        if (status == QLatin1String(colors.status)) return dark ? colors.darkBackground : colors.background;
     }
-    return DEFAULT_COLORS[0].background;
+    return dark ? DEFAULT_COLORS[0].darkBackground : DEFAULT_COLORS[0].background;
 }
 
 QColor BugShareIndicators::statusTextColor(const QColor& background)
@@ -142,6 +145,7 @@ QColor BugShareIndicators::statusTextColor(const QColor& background)
     for (const TagColors& colors : DEFAULT_COLORS)
     {
         if (background == colors.background) return colors.text;
+        if (background == colors.darkBackground) return colors.darkText;
     }
     // A dark tone of a pale color, otherwise dark or white, whichever has more contrast
     const qreal light = luminance(background);
@@ -152,8 +156,13 @@ QColor BugShareIndicators::statusTextColor(const QColor& background)
 
 void BugShareIndicators::setStatusColor(const QString& status, const QColor& color)
 {
-    // A default color is not stored, so that it follows later versions
-    if (color == defaultStatusColor(status)) QSettings().remove(statusSetting(status)); else QSettings().setValue(statusSetting(status), color.name());
+    // A default color is not stored, so that it follows the style and later versions
+    bool isDefault = false;
+    for (const TagColors& colors : DEFAULT_COLORS)
+    {
+        if (status == QLatin1String(colors.status)) isDefault = color == colors.background || color == colors.darkBackground;
+    }
+    if (isDefault) QSettings().remove(statusSetting(status)); else QSettings().setValue(statusSetting(status), color.name());
 }
 
 int BugShareIndicators::statusWidth(const QFont& font)
@@ -195,7 +204,7 @@ void BugShareStatusDelegate::paint(QPainter* painter, const QStyleOptionViewItem
     const int height = qMin(metrics.height() + 4, item.rect.height());
     if (width <= 0) return;
     const QRect tag(item.rect.left() + CELL_MARGIN, item.rect.top() + (item.rect.height() - height) / 2, width, height);
-    const QColor background = BugShareIndicators::statusColor(index.data(ROLE_VALUE).toString());
+    const QColor background = BugShareIndicators::statusColor(index.data(ROLE_VALUE).toString(), item.palette);
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);

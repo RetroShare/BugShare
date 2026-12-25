@@ -9,6 +9,7 @@
 #pragma once
 #include <QColor>
 #include <QIcon>
+#include <QPalette>
 #include <QStyledItemDelegate>
 
 // Arrow icons for the priorities and colored tags for the statuses
@@ -16,9 +17,9 @@ namespace BugShareIndicators
 {
     // Empty if this version does not know the priority
     QIcon priorityIcon(const QString& priority);
-    // The color of a status: the one the user has chosen, or the default
-    QColor statusColor(const QString& status);
-    QColor defaultStatusColor(const QString& status);
+    // The color of a status: the one the user has chosen, or the default for a light or dark palette
+    QColor statusColor(const QString& status, const QPalette& palette);
+    QColor defaultStatusColor(const QString& status, const QPalette& palette);
     // Text color that suits a tag of this color
     QColor statusTextColor(const QColor& background);
     void setStatusColor(const QString& status, const QColor& color);

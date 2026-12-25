@@ -7,6 +7,7 @@
  * version.                                                                    *
  *******************************************************************************/
 #include "BugShareSharing.h"
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QHash>
 #include <QRegularExpression>
@@ -25,6 +26,7 @@ namespace
     const char* const FIELD_REVISION = "revision";
     const char* const FIELD_DELETED = "deleted";
     const char* const CHANGEABLE_FIELDS[] = {"summary", "description", "type", "status", "priority", "severity", "assignee", "assigneeId", "labels", "startDate", "dueDate"};
+    const char* const FIELD_COMMENT = "comment";
     const int MAX_REVISION = 1000000000;
 
     QString field(const BugShareBug& bug, const char* name)
@@ -46,6 +48,31 @@ namespace
     QString isoTime(rstime_t time)
     {
         return QDateTime::fromSecsSinceEpoch(time, Qt::UTC).toString(Qt::ISODate);
+    }
+
+    // An issue or comment can be older than its message if the project was shared later
+    QString createdTime(const BugShareBug& bug)
+    {
+        const QDateTime created = QDateTime::fromString(field(bug, FIELD_CREATED), Qt::ISODate);
+        return isoTime(created.isValid() ? qMin<rstime_t>(created.toSecsSinceEpoch(), bug.time) : bug.time);
+    }
+
+    BugShareActivity toActivity(const BugShareBug& bug)
+    {
+        BugShareActivity activity;
+        activity.id = QString::fromStdString(bug.messageId.toStdString());
+        activity.authorId = QString::fromStdString(bug.authorId.toStdString());
+        activity.time = isoTime(bug.time);
+        activity.unread = bug.unread;
+        return activity;
+    }
+
+    // The issue with the message ID of its epic instead of the key, which is not known before all issues are read
+    BugShareIssue withEpicId(const QJsonObject& object)
+    {
+        BugShareIssue issue = BugShareIssue::fromJson(object);
+        issue.epicKey = object[FIELD_EPIC_ID].toString();
+        return issue;
     }
 
     void applyFields(const BugShareBug& bug, QJsonObject& object)
@@ -96,6 +123,11 @@ std::map<std::string, std::string> BugShareSharing::deletedFields(const BugShare
     return {{FIELD_DELETED, "1"}, {FIELD_REVISION, std::to_string(qMin(issue.revision, MAX_REVISION - 1) + 1)}};
 }
 
+std::map<std::string, std::string> BugShareSharing::commentFields(const BugShareActivity& comment)
+{
+    return {{FIELD_COMMENT, comment.comment.toStdString()}, {FIELD_CREATED, comment.time.toStdString()}};
+}
+
 QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, const std::vector<BugShareBug>& bugs)
 {
     std::vector<const BugShareBug*> roots;
@@ -122,14 +154,30 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
         int latestRevision = 0;
         bool unread = root->unread;
         bool deleted = false;
+        QList<BugShareActivity> activities;
         std::vector<const BugShareBug*>& issueChanges = changes[root->messageId];
         std::sort(issueChanges.begin(), issueChanges.end(), isEarlier);
         for (const BugShareBug* change : issueChanges)
         {
+            if (change->fields.count(FIELD_COMMENT))
+            {
+                BugShareActivity activity = toActivity(*change);
+                activity.comment = field(*change, FIELD_COMMENT).trimmed();
+                activity.time = createdTime(*change);
+                if (!activity.isComment()) continue;
+                activities.append(activity);
+                updated = qMax(updated, change->time);
+                unread = unread || change->unread;
+                continue;
+            }
             const bool full = change->authorId == project.ownerId || change->authorId == root->authorId;
             if (!full && change->authorId.toStdString() != object["assigneeId"].toString().toStdString()) continue;
             if (full && change->fields.count(FIELD_DELETED)) deleted = true;
+            const BugShareIssue before = withEpicId(object);
             applyFields(*change, object);
+            BugShareActivity activity = toActivity(*change);
+            activity.changes = BugShareActivity::changesBetween(before, withEpicId(object));
+            if (!activity.changes.isEmpty()) activities.append(activity);
             updated = qMax(updated, change->time);
             latestRevision = revision(*change);
             unread = unread || change->unread;
@@ -143,10 +191,11 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
         issue.reporterId = QString::fromStdString(root->authorId.toStdString());
         issue.revision = latestRevision;
         issue.unread = unread;
-        // An issue can be older than its message if the project was shared later
-        const QDateTime created = QDateTime::fromString(field(*root, FIELD_CREATED), Qt::ISODate);
-        issue.created = created.isValid() && created.toSecsSinceEpoch() < root->time ? isoTime(created.toSecsSinceEpoch()) : isoTime(root->time);
+        issue.isNew = root->unread;
+        issue.created = createdTime(*root);
         issue.updated = isoTime(updated);
+        std::stable_sort(activities.begin(), activities.end(), [](const BugShareActivity& a, const BugShareActivity& b) { return a.time < b.time; });
+        issue.activities = activities;
 
         // Two people can use the same key at the same time. The later issue gets an addition.
         issue.key = field(*root, FIELD_KEY);
@@ -160,6 +209,16 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
     for (BugShareIssue& issue : result)
     {
         if (!issue.isEpic()) issue.epicKey = keys.value(epicIds.value(issue.id));
+        for (BugShareActivity& activity : issue.activities)
+        {
+            for (BugShareActivity::Change& change : activity.changes)
+            {
+                if (change.field != "epicKey") continue;
+                // The epic can be deleted meanwhile
+                if (!change.from.isEmpty()) change.from = keys.value(change.from, QCoreApplication::translate("BugShareActivity", "a deleted epic"));
+                if (!change.to.isEmpty()) change.to = keys.value(change.to, QCoreApplication::translate("BugShareActivity", "a deleted epic"));
+            }
+        }
     }
     return result;
 }

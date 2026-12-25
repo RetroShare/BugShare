@@ -10,6 +10,7 @@
  *******************************************************************************/
 #pragma once
 
+#include "BugShareActivity.h"
 #include <QDate>
 #include <QJsonObject>
 #include <QString>
@@ -35,12 +36,14 @@ struct BugShareIssue
     QDate dueDate;
     QString created;
     QString updated;
+    QList<BugShareActivity> activities; // Comments and changes, oldest first. Not in toJson().
 
     // Only used in projects that are shared through GXS
     QString projectId;  // GXS group of the project
     QString id;         // GXS message of the issue, empty until it is published
     int revision = 0;   // Number of the latest change
     bool unread = false; // New or changed by somebody else, and not opened yet
+    bool isNew = false; // The issue itself is unread, and not only a change
 
     QJsonObject toJson() const;
     static BugShareIssue fromJson(const QJsonObject& object);

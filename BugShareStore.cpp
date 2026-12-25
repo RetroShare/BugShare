@@ -18,6 +18,7 @@
 namespace
 {
     const char* const ISSUES_FILE = "bugshare_issues.json";
+    const char* const ACTIVITIES = "activities";
     const char* const DELETED_FILE = "bugshare_deleted.json";
     const int MAX_SHARED_SIZE = 150000; // Bytes. GXS refuses messages above 256 KB.
 
@@ -43,17 +44,17 @@ void BugShareStore::setProject(const QString& projectId, const QString& projectK
     mProjectKey = projectKey;
 }
 
-bool BugShareStore::isInProject(const BugShareIssue& issue) const
+QList<BugShareIssue> BugShareStore::all() const
 {
-    return issue.projectId == mProjectId && issue.projectKey == mProjectKey;
+    return all(mProjectId, mProjectKey);
 }
 
-QList<BugShareIssue> BugShareStore::all() const
+QList<BugShareIssue> BugShareStore::all(const QString& projectId, const QString& projectKey) const
 {
     QList<BugShareIssue> issues;
     for (const BugShareIssue& issue : mIssues)
     {
-        if (isInProject(issue)) issues.append(issue);
+        if (issue.projectId == projectId && issue.projectKey == projectKey) issues.append(issue);
     }
     return issues;
 }
@@ -85,6 +86,15 @@ bool BugShareStore::findId(const QString& id, BugShareIssue& issue) const
         return true;
     }
     return false;
+}
+
+bool BugShareStore::findCurrent(const BugShareIssue& version, BugShareIssue& issue) const
+{
+    if (findId(version.id, issue)) return true;
+    const int index = indexOf(version.projectId, version.projectKey, version.key);
+    if (index < 0) return false;
+    issue = mIssues[index];
+    return true;
 }
 
 QString BugShareStore::nextKey(const QString& projectId, const QString& projectKey) const
@@ -129,9 +139,9 @@ bool BugShareStore::update(const BugShareIssue& issue, QString* error)
     return false;
 }
 
-bool BugShareStore::remove(const QString& key, QString* error)
+bool BugShareStore::remove(const BugShareIssue& removed, QString* error)
 {
-    const int index = indexOf(mProjectId, mProjectKey, key);
+    const int index = indexOf(removed.projectId, removed.projectKey, removed.key);
     if (index < 0)
     {
         if (error) *error = QObject::tr("The selected issue no longer exists.");
@@ -142,7 +152,7 @@ bool BugShareStore::remove(const QString& key, QString* error)
     mIssues.removeAt(index);
     for (BugShareIssue& issue : mIssues)
     {
-        if (isInProject(issue) && issue.epicKey == key) issue.epicKey.clear();
+        if (issue.projectId == removed.projectId && issue.projectKey == removed.projectKey && issue.epicKey == removed.key) issue.epicKey.clear();
     }
     if (save(error)) return true;
     mIssues = previous;
@@ -156,7 +166,7 @@ bool BugShareStore::keepNumber(const BugShareIssue& issue, QString* error)
     if (!issue.id.isEmpty())
     {
         // GXS keeps the messages of a deleted issue, so this is only needed until they are loaded again
-        if (BugShareIssue::isCountedNumber(number, all().size())) mPublishedNumbers[issue.projectId] = qMax(number, mPublishedNumbers.value(issue.projectId));
+        if (BugShareIssue::isCountedNumber(number, all(issue.projectId, issue.projectKey).size())) mPublishedNumbers[issue.projectId] = qMax(number, mPublishedNumbers.value(issue.projectId));
         return true;
     }
     const QString project = issue.projectId.isEmpty() ? issue.projectKey : issue.projectId;
@@ -248,7 +258,9 @@ void BugShareStore::load()
 {
     for (const QJsonValue& value : BugShareFile::load(ISSUES_FILE).array())
     {
-        mIssues.append(BugShareIssue::fromJson(value.toObject()));
+        BugShareIssue issue = BugShareIssue::fromJson(value.toObject());
+        for (const QJsonValue& activity : value.toObject()[ACTIVITIES].toArray()) issue.activities.append(BugShareActivity::fromJson(activity.toObject()));
+        mIssues.append(issue);
     }
     const QJsonObject numbers = BugShareFile::load(DELETED_FILE).object();
     for (auto it = numbers.begin(); it != numbers.end(); ++it) mDeletedNumbers.insert(it.key(), it.value().toInt());
@@ -259,7 +271,12 @@ bool BugShareStore::save(QString* error) const
     QJsonArray array;
     for (const BugShareIssue& issue : mIssues)
     {
-        if (issue.id.isEmpty()) array.append(issue.toJson());
+        if (!issue.id.isEmpty()) continue;
+        QJsonArray activities;
+        for (const BugShareActivity& activity : issue.activities) activities.append(activity.toJson());
+        QJsonObject object = issue.toJson();
+        object[ACTIVITIES] = activities;
+        array.append(object);
     }
     return BugShareFile::save(ISSUES_FILE, QJsonDocument(array), error);
 }

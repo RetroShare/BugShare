@@ -20,6 +20,7 @@
 BugShareStatusColorsDialog::BugShareStatusColorsDialog(QWidget* parent) : QDialog(parent)
 {
     setWindowTitle(tr("Status colors"));
+    ensurePolished(); // The style can change the palette
     QVBoxLayout* layout = new QVBoxLayout(this);
     QLabel* info = new QLabel(tr("Click a color to change it. The colors are only used on this computer."), this);
     info->setWordWrap(true);
@@ -38,7 +39,7 @@ BugShareStatusColorsDialog::BugShareStatusColorsDialog(QWidget* parent) : QDialo
             if (color.isValid()) setColor(status, color);
         });
         mButtons.insert(status, button);
-        setColor(status, BugShareIndicators::statusColor(status));
+        setColor(status, BugShareIndicators::statusColor(status, palette()));
         form->addRow(BugShareIssue::displayName(status), button);
     }
     layout->addLayout(form);
@@ -47,7 +48,7 @@ BugShareStatusColorsDialog::BugShareStatusColorsDialog(QWidget* parent) : QDialo
     QPushButton* defaults = buttons->addButton(tr("Default colors"), QDialogButtonBox::ResetRole);
     connect(defaults, &QPushButton::clicked, this, [this]()
     {
-        for (const QString& status : BugShareIssue::statuses()) setColor(status, BugShareIndicators::defaultStatusColor(status));
+        for (const QString& status : BugShareIssue::statuses()) setColor(status, BugShareIndicators::defaultStatusColor(status, palette()));
     });
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

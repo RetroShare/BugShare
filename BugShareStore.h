@@ -24,11 +24,15 @@ public:
     // Project that the functions below work on. The ID is empty if it is not shared.
     void setProject(const QString& projectId, const QString& projectKey);
     QList<BugShareIssue> all() const;
+    // Issues of any project
+    QList<BugShareIssue> all(const QString& projectId, const QString& projectKey) const;
     bool find(const QString& key, BugShareIssue& issue) const;
     bool findId(const QString& id, BugShareIssue& issue) const;
+    // The current version of an issue of any project
+    bool findCurrent(const BugShareIssue& version, BugShareIssue& issue) const;
     bool add(BugShareIssue issue, QString* error = nullptr);
     bool update(const BugShareIssue& issue, QString* error = nullptr);
-    bool remove(const QString& key, QString* error = nullptr);
+    bool remove(const BugShareIssue& issue, QString* error = nullptr);
 
     // Issues of any project, and the highest number used in every shared project, by project ID
     void setPublishedIssues(const QList<BugShareIssue>& issues, const QHash<QString, int>& lastNumbers);
@@ -40,7 +44,6 @@ public:
     // Moves the issues of a project that was only on this computer to a shared project
     bool shareProject(const QString& projectKey, const QString& projectId, QString* error = nullptr);
 private:
-    bool isInProject(const BugShareIssue& issue) const;
     int indexOf(const QString& projectId, const QString& projectKey, const QString& key) const;
     QString nextKey(const QString& projectId, const QString& projectKey) const;
     bool keepNumber(const BugShareIssue& issue, QString* error);

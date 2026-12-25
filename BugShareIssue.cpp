@@ -187,5 +187,7 @@ BugShareIssue BugShareIssue::merged(const BugShareIssue& current, const BugShare
     {
         if (it.value() != from[it.key()]) result[it.key()] = it.value();
     }
-    return fromJson(result);
+    BugShareIssue issue = fromJson(result);
+    issue.activities = current.activities;
+    return issue;
 }

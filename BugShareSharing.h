@@ -15,7 +15,7 @@
 #include "interface/rsBugShare.h"
 
 // Converts issues to the bugs that are exchanged through GXS and back.
-// A new issue is a message with all fields. Every later change is a reply with the changed fields.
+// A new issue is a message with all fields. Every later change is a reply with the changed fields, and a comment is a reply with its text.
 namespace BugShareSharing
 {
     // Fields for a new issue. epicId is the message ID of its epic.
@@ -23,8 +23,10 @@ namespace BugShareSharing
     // Fields that differ, empty if there are none
     std::map<std::string, std::string> changedFields(const BugShareIssue& before, const BugShareIssue& after, const QString& epicId);
     std::map<std::string, std::string> deletedFields(const BugShareIssue& issue);
+    std::map<std::string, std::string> commentFields(const BugShareActivity& comment);
 
-    // Issues of one project, without the deleted ones and without changes their author was not allowed to make
+    // Issues of one project, without the deleted ones and without changes their author was not allowed to make.
+    // Everybody can comment.
     QList<BugShareIssue> issues(const rsbugshare::BugShareProject& project, const std::vector<rsbugshare::BugShareBug>& bugs);
     // Highest number in the keys of a project, with those of the deleted issues
     int lastNumber(const rsbugshare::BugShareProject& project, const std::vector<rsbugshare::BugShareBug>& bugs);

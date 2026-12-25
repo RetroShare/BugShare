@@ -86,6 +86,11 @@ BugShareIssue BugShareIssuePanel::originalIssue() const
     return BugShareIssue::fromJson(mShown);
 }
 
+void BugShareIssuePanel::hideCloseButton()
+{
+    mUi->closeButton->hide();
+}
+
 void BugShareIssuePanel::setPermissions(bool canEdit, bool canDelete)
 {
     mCanEdit = canEdit;

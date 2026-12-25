@@ -15,8 +15,10 @@
 #include <QSet>
 #include <map>
 #include <string>
+#include <QPointer>
 #include "BugShareIssue.h"
 #include "BugShareStore.h"
+#include "BugShareNoticeBar.h"
 #include "interface/rsBugShare.h"
 
 class QButtonGroup;
@@ -28,10 +30,12 @@ class QStackedWidget;
 class QTableWidget;
 class QToolButton;
 class QVBoxLayout;
+class BugShareActivityView;
 class BugShareBoard;
 class BugShareExchange;
 class BugShareIssueDialog;
 class BugShareIssuePanel;
+class BugShareIssueWindow;
 class BugShareNavigationItem;
 class BugShareNavigationLabel;
 class BugShareProjectTile;
@@ -42,6 +46,7 @@ class BugSharePage : public MainPage
 	Q_OBJECT
 public:
 	explicit BugSharePage(QWidget *parent = nullptr);
+    ~BugSharePage() override;
     UserNotify* createUserNotify(QObject* parent) override;
     // Issues that are new or changed and not seen yet, in all projects
     int unreadCount() const;
@@ -50,14 +55,16 @@ signals:
 protected:
     void showEvent(QShowEvent* event) override;
     void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* object, QEvent* event) override;
 private slots:
     void createProject();
     void editProject();
     void closeProject();
     void newIssue();
+    void showIssueMenu(const QPoint& position);
+    void openNotice(const QString& projectId, const QString& issueId);
     void showFileProblems();
     bool saveIssue();
-    void deleteIssue();
     void closeIssue();
     void selectionChanged();
     void moveIssue(const QString& key, const QString& status);
@@ -86,18 +93,34 @@ private:
     void selectActiveProject();
     void showUnread();
     void markOpenIssueRead();
+    void markIssueRead(const BugShareIssue& issue);
     void markAllRead();
     void shareProject();
     void publishIssues();
     void publishChange(const BugShareIssue& before, const BugShareIssue& after);
+    // view is the one the comment was written in
+    void publishComment(const BugShareIssue& issue, const BugShareActivity& comment, BugShareActivityView* view = nullptr);
     void publishFields(const BugShareIssue& issue, const RsGxsId& author, const std::map<std::string, std::string>& fields);
     RsGxsId reporterFor(const BugShareIssue& issue) const;
     RsGxsId editorFor(const BugShareIssue& issue, bool deletes = false) const;
+    int projectOf(const BugShareIssue& issue) const;
+    bool findCurrent(const BugShareIssue& version, BugShareIssue& issue) const;
+    RsGxsId authorFor(const BugShareIssue& issue) const;
+    void collectNotices(const QList<BugShareIssue>& issues);
+    void removeNotices(const QString& projectId, const QString& issueId = QString());
     void openProject(int index);
     void showView(View view);
     void switchIssue(const QString& key);
     void openIssue(const QString& key);
-    bool changeIssue(const BugShareIssue& before, const BugShareIssue& after);
+    // These work on an issue of any project. The parent is for the messages.
+    bool changeIssue(const BugShareIssue& before, const BugShareIssue& after, QWidget* parent);
+    void deleteIssue(const BugShareIssue& version, QWidget* parent);
+    void addComment(BugShareActivityView* view, const BugShareIssue& version);
+    void showChange();
+    void openWindow(const BugShareIssue& version);
+    void showInWindow(BugShareIssueWindow* window, const BugShareIssue& issue);
+    bool saveWindow(BugShareIssueWindow* window);
+    void updateWindows(bool changedByOthers = false);
     bool leaveIssue();
     void createIssue(BugShareIssueDialog& dialog);
     void keepDeletedIssue(const BugShareIssue& edited);
@@ -105,6 +128,7 @@ private:
     void fillTable(const QList<BugShareIssue>& issues);
     QString activeProjectKey() const;
     QList<BugShareIssue> activeEpics() const;
+    QList<BugShareIssue> epicsOf(const QString& projectId, const QString& projectKey) const;
     void loadProjects();
     bool saveProjects(QString* error = nullptr) const;
 
@@ -116,6 +140,8 @@ private:
     QList<rsbugshare::BugShareProject> mProjects;
     QList<BugShareNavigationItem*> mProjectButtons; // Same order as mProjects
     QHash<QString, QSet<QString>> mUnread; // IDs of the unread issues by project ID
+    QList<BugShareNoticeBar::Notice> mNotices; // Newest first
+    QSet<QString> mNoticed; // Messages that were already in the bar
     int mActiveProject = -1;
     View mView = ViewIssues;
     QString mSelectedKey;
@@ -146,6 +172,9 @@ private:
     BugShareTimeline* mTimeline = nullptr;
     QScrollArea* mPanelArea = nullptr;
     BugShareIssuePanel* mPanel = nullptr;
+    BugShareActivityView* mActivity = nullptr;
+    BugShareNoticeBar* mNoticeBar = nullptr;
+    QList<QPointer<BugShareIssueWindow>> mWindows; // Closed ones are null
 };
 
 #endif

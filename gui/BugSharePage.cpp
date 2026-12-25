@@ -9,6 +9,7 @@
  * (at your option) any later version.                                         *
  *******************************************************************************/
 #include "BugSharePage.h"
+#include "BugShareActivityView.h"
 #include "BugShareAvatars.h"
 #include "BugShareBoard.h"
 #include "BugShareExchange.h"
@@ -16,8 +17,10 @@
 #include "BugShareIndicators.h"
 #include "BugShareIssueDialog.h"
 #include "BugShareIssuePanel.h"
+#include "BugShareIssueWindow.h"
 #include "BugShareLabels.h"
 #include "BugShareNavigation.h"
+#include "BugShareNoticeBar.h"
 #include "BugShareProjectDialog.h"
 #include "BugShareSharing.h"
 #include "BugShareStatusColorsDialog.h"
@@ -40,6 +43,7 @@
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
@@ -58,6 +62,7 @@
 #include <retroshare/rsidentity.h>
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -66,6 +71,7 @@ namespace
     // Columns of the Issues view
     enum Column { ColumnType, ColumnKey, ColumnSummary, ColumnPriority, ColumnStatus, ColumnAssignee, ColumnReporter, ColumnLabels, ColumnCreated, ColumnUpdated, ColumnDue, ColumnCount };
     const int ROLE_IDENTITY_ID = Qt::UserRole + 1;
+    const int MAX_COMMENT_LENGTH = 20000;
     const char* const PROJECTS_FILE = "bugshare_projects.json";
 
     // Names of the columns in the settings, in the same order
@@ -208,6 +214,17 @@ namespace
         return id.isEmpty() ? RsGxsId() : RsGxsId(id.toStdString());
     }
 
+    // A comment or change that happens now
+    BugShareActivity newActivity(const RsGxsId& author, const QString& comment = QString())
+    {
+        BugShareActivity activity;
+        if (!author.isNull()) activity.authorId = QString::fromStdString(author.toStdString());
+        activity.author = BugShareIssue::identityName(activity.authorId);
+        activity.time = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+        activity.comment = comment;
+        return activity;
+    }
+
     // Says who can receive the project
     QString receiversText(const rsbugshare::BugShareProject& project)
     {
@@ -305,6 +322,11 @@ BugSharePage::BugSharePage(QWidget* parent) : MainPage(parent)
     mExchange = new BugShareExchange(this);
     connect(mExchange, &BugShareExchange::loaded, this, &BugSharePage::showLoaded);
     connect(BugShareLabels::instance(), &BugShareLabels::colorChosen, this, &BugSharePage::shareLabelColors);
+}
+
+BugSharePage::~BugSharePage()
+{
+    for (const QPointer<BugShareIssueWindow>& window : mWindows) delete window.data();
 }
 
 QWidget* BugSharePage::createNavigation()
@@ -503,6 +525,19 @@ QWidget* BugSharePage::createContent()
     mViews->addWidget(mBoard);
     mViews->addWidget(mTimeline);
 
+    // The issues above, and the comments and history of the open one below
+    mActivity = new BugShareActivityView(mProjectView);
+    mActivity->hide();
+    connect(mActivity, &BugShareActivityView::commentRequested, this, [this]() { addComment(mActivity, mPanel->originalIssue()); });
+    QSplitter* activitySplitter = new QSplitter(Qt::Vertical, mProjectView);
+    activitySplitter->setChildrenCollapsible(false);
+    activitySplitter->addWidget(mViews);
+    activitySplitter->addWidget(mActivity);
+    activitySplitter->setStretchFactor(0, 1);
+    activitySplitter->setStretchFactor(1, 0);
+    activitySplitter->setSizes({420, 280});
+    rememberSplitter(activitySplitter, "bugshare/activitySplitter");
+
     // Scrolls in a low window instead of making the window higher
     mPanelArea = new QScrollArea(mProjectView);
     mPanelArea->setFrameShape(QFrame::NoFrame);
@@ -513,12 +548,12 @@ QWidget* BugSharePage::createContent()
     mPanelArea->setMinimumWidth(mPanel->minimumSizeHint().width() + mPanelArea->verticalScrollBar()->sizeHint().width());
     mPanelArea->hide();
     connect(mPanel, &BugShareIssuePanel::saveRequested, this, &BugSharePage::saveIssue);
-    connect(mPanel, &BugShareIssuePanel::deleteRequested, this, &BugSharePage::deleteIssue);
+    connect(mPanel, &BugShareIssuePanel::deleteRequested, this, [this]() { deleteIssue(mPanel->originalIssue(), this); });
     connect(mPanel, &BugShareIssuePanel::closeRequested, this, [this]() { if (leaveIssue()) closeIssue(); });
 
     QSplitter* issueSplitter = new QSplitter(Qt::Horizontal, mProjectView);
     issueSplitter->setChildrenCollapsible(false);
-    issueSplitter->addWidget(mViews);
+    issueSplitter->addWidget(activitySplitter);
     issueSplitter->addWidget(mPanelArea);
     issueSplitter->setStretchFactor(0, 1);
     issueSplitter->setStretchFactor(1, 0);
@@ -526,6 +561,19 @@ QWidget* BugSharePage::createContent()
     rememberSplitter(issueSplitter, "bugshare/issueSplitter");
     projectLayout->addWidget(issueSplitter, 1);
     pageLayout->addWidget(mProjectView, 1);
+
+    mNoticeBar = new BugShareNoticeBar(content);
+    connect(mNoticeBar, &BugShareNoticeBar::closeRequested, this, [this]()
+    {
+        mNotices.clear();
+        mNoticeBar->setNotices(mNotices);
+    });
+    // Queued, because leaving a modified bug opens a message box
+    connect(mNoticeBar, &BugShareNoticeBar::issueClicked, this, &BugSharePage::openNotice, Qt::QueuedConnection);
+    QHBoxLayout* noticeLayout = new QHBoxLayout;
+    noticeLayout->setContentsMargins(9, 0, 9, 6);
+    noticeLayout->addWidget(mNoticeBar);
+    pageLayout->addLayout(noticeLayout);
     return content;
 }
 
@@ -534,6 +582,9 @@ void BugSharePage::createTable()
     mTable = new QTableWidget(0, ColumnCount, mProjectView);
     mTable->setHorizontalHeaderLabels({tr("Type"), tr("Key"), tr("Summary"), tr("Priority"), tr("Status"), tr("Assignee"), tr("Reporter"), tr("Labels"), tr("Created date"), tr("Updated date"), tr("Due date")});
     mTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    mTable->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(mTable, &QTableWidget::customContextMenuRequested, this, &BugSharePage::showIssueMenu);
+    mTable->viewport()->installEventFilter(this);
     mTable->setSelectionMode(QAbstractItemView::SingleSelection);
     mTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     mTable->horizontalHeader()->setStretchLastSection(true);
@@ -733,11 +784,14 @@ void BugSharePage::showUnread()
 void BugSharePage::markOpenIssueRead()
 {
     if (mActiveProject < 0 || mSelectedKey.isEmpty() || !isVisible() || !isActiveWindow()) return;
-    const QString id = mPanel->originalIssue().id;
-    const RsGxsGroupId projectId = mProjects[mActiveProject].groupId;
-    const auto unread = mUnread.find(idText(projectId));
-    if (id.isEmpty() || unread == mUnread.end() || !unread->remove(id)) return;
-    mExchange->markRead(projectId, RsGxsMessageId(id.toStdString()));
+    markIssueRead(mPanel->originalIssue());
+}
+
+void BugSharePage::markIssueRead(const BugShareIssue& issue)
+{
+    const auto unread = mUnread.find(issue.projectId);
+    if (issue.id.isEmpty() || unread == mUnread.end() || !unread->remove(issue.id)) return;
+    mExchange->markRead(RsGxsGroupId(issue.projectId.toStdString()), RsGxsMessageId(issue.id.toStdString()));
     showUnread();
     refresh();
 }
@@ -748,8 +802,60 @@ void BugSharePage::markAllRead()
     const RsGxsGroupId projectId = mProjects[mActiveProject].groupId;
     if (mUnread.remove(idText(projectId)) == 0) return;
     mExchange->markRead(projectId);
+    removeNotices(idText(projectId));
     showUnread();
     refresh();
+}
+
+// Adds what others did since the last time to the bar at the bottom
+void BugSharePage::collectNotices(const QList<BugShareIssue>& issues)
+{
+    QSet<QString> existing;
+    QList<BugShareNoticeBar::Notice> added;
+    for (const BugShareIssue& issue : issues)
+    {
+        existing.insert(issue.id);
+        const auto add = [this, &issue, &added](const BugShareActivity& activity)
+        {
+            if (mNoticed.contains(activity.id) || !firstOwnId({toId(activity.authorId)}).isNull()) return;
+            mNoticed.insert(activity.id);
+            added.append({issue.projectId, issue.id, issue.key, activity});
+        };
+        if (issue.isNew) add(BugShareActivity::creationOf(issue));
+        for (const BugShareActivity& activity : issue.activities)
+        {
+            if (activity.unread) add(activity);
+        }
+    }
+    std::stable_sort(added.begin(), added.end(), [](const BugShareNoticeBar::Notice& a, const BugShareNoticeBar::Notice& b) { return a.activity.time > b.activity.time; });
+    const auto gone = [&existing](const BugShareNoticeBar::Notice& notice) { return !existing.contains(notice.issueId); };
+    const int previous = mNotices.size();
+    mNotices.erase(std::remove_if(mNotices.begin(), mNotices.end(), gone), mNotices.end());
+    if (added.isEmpty() && previous == mNotices.size()) return;
+    mNotices = added + mNotices;
+    mNoticeBar->setNotices(mNotices);
+}
+
+// Removes the notices of one issue, or of the whole project if there is no issue ID
+void BugSharePage::removeNotices(const QString& projectId, const QString& issueId)
+{
+    const auto matches = [&](const BugShareNoticeBar::Notice& notice) { return notice.projectId == projectId && (issueId.isEmpty() || notice.issueId == issueId); };
+    const auto end = std::remove_if(mNotices.begin(), mNotices.end(), matches);
+    if (end == mNotices.end()) return;
+    mNotices.erase(end, mNotices.end());
+    mNoticeBar->setNotices(mNotices);
+}
+
+void BugSharePage::openNotice(const QString& projectId, const QString& issueId)
+{
+    if (!leaveIssue()) return;
+    const int index = indexOfProject(projectId);
+    if (index < 0) return;
+    if (index != mActiveProject) openProject(index);
+    BugShareIssue issue;
+    if (!mStore.findId(issueId, issue)) return;
+    openIssue(issue.key);
+    removeNotices(projectId, issueId);
 }
 
 void BugSharePage::showEvent(QShowEvent* event)
@@ -924,7 +1030,8 @@ void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, 
                 if (mStore.findId(mPanel->originalIssue().id, issue)) mSelectedKey = issue.key;
                 const bool exists = mStore.find(mSelectedKey, issue);
                 if (exists && !mPanel->isModified()) openIssue(mSelectedKey);
-                else if (!exists)
+                else if (exists) mActivity->setIssue(issue, RsGxsId());
+                else
                 {
                     if (mPanel->isModified())
                     {
@@ -937,6 +1044,8 @@ void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, 
             refresh();
         }
     }
+    collectNotices(issues);
+    updateWindows(true);
     showProjectButtons();
     showOtherProjects(others);
     // An open issue with unsaved edits does not show the change yet
@@ -1020,6 +1129,41 @@ RsGxsId BugSharePage::editorFor(const BugShareIssue& issue, bool deletes) const
     return firstOwnId({mProjects[project].ownerId, toId(issue.reporterId), deletes ? RsGxsId() : toId(issue.assigneeId)});
 }
 
+int BugSharePage::projectOf(const BugShareIssue& issue) const
+{
+    if (!issue.projectId.isEmpty()) return indexOfProject(issue.projectId);
+    for (int i = 0; i < mProjects.size(); ++i)
+    {
+        if (mProjects[i].groupId.isNull() && QString::fromStdString(mProjects[i].key) == issue.projectKey) return i;
+    }
+    return -1;
+}
+
+// Finds the current version of an issue that is shown somewhere
+bool BugSharePage::findCurrent(const BugShareIssue& version, BugShareIssue& issue) const
+{
+    if (mStore.findCurrent(version, issue)) return true;
+    if (!version.projectId.isEmpty()) return false;
+    // The project can have been shared since the issue was opened
+    for (const rsbugshare::BugShareProject& project : mProjects)
+    {
+        BugShareIssue shared = version;
+        shared.projectId = idText(project.groupId);
+        if (project.own && QString::fromStdString(project.key) == version.projectKey && mStore.findCurrent(shared, issue)) return true;
+    }
+    return false;
+}
+
+// Identity of the user that belongs to the project or the issue, or a null ID
+RsGxsId BugSharePage::authorFor(const BugShareIssue& issue) const
+{
+    const int project = projectOf(issue);
+    if (project < 0) return RsGxsId();
+    const RsGxsId author = firstOwnId({mProjects[project].ownerId, toId(issue.reporterId), toId(issue.assigneeId)});
+    const std::set<RsGxsId> allowed = allowedReporters(mProjects[project]);
+    return author.isNull() ? firstOwnId(QList<RsGxsId>(allowed.begin(), allowed.end())) : author;
+}
+
 // Publishes the new issues of shared projects one after the other, because an issue needs the ID of its epic
 void BugSharePage::publishIssues()
 {
@@ -1046,7 +1190,13 @@ void BugSharePage::publishIssues()
             // The user can have edited or deleted the issue meanwhile
             if (mStore.setPublished(issue, id, current)) publishChange(sent, current);
             else publishFields(sent, reporterFor(sent), BugShareSharing::deletedFields(sent));
+            // Comments that were written before the issue was published. The new message does not have them.
+            for (const BugShareActivity& activity : current.activities)
+            {
+                if (activity.isComment()) publishComment(sent, activity);
+            }
             if (mSelectedKey == issue.key && !mPanel->isModified()) openIssue(mSelectedKey);
+            updateWindows();
             publishIssues();
         });
         return;
@@ -1072,6 +1222,61 @@ void BugSharePage::publishFields(const BugShareIssue& issue, const RsGxsId& auth
     {
         if (id.isEmpty()) QMessageBox::warning(this, tr("BugShare"), tr("The change of %1 could not be shared.").arg(key));
     });
+}
+
+void BugSharePage::publishComment(const BugShareIssue& issue, const BugShareActivity& comment, BugShareActivityView* view)
+{
+    rsbugshare::BugShareBug bug;
+    bug.projectId = RsGxsGroupId(issue.projectId.toStdString());
+    bug.bugId = RsGxsMessageId(issue.id.toStdString());
+    bug.authorId = toId(comment.authorId);
+    bug.fields = BugShareSharing::commentFields(comment);
+    const QPointer<BugShareActivityView> writtenIn(view);
+    mExchange->publishBug(bug, [this, issue, comment, writtenIn](const QString& id)
+    {
+        if (!id.isEmpty()) return;
+        // Give the text back if the issue is still open
+        if (writtenIn && writtenIn->issueId() == issue.id && writtenIn->comment().isEmpty()) writtenIn->setComment(comment.comment);
+        QMessageBox::warning(this, tr("BugShare"), tr("The comment on %1 could not be shared.").arg(issue.key));
+    });
+}
+
+// Everybody who receives the project can comment, also without the right to change the issue
+void BugSharePage::addComment(BugShareActivityView* view, const BugShareIssue& version)
+{
+    BugShareIssue issue;
+    if (view->comment().isEmpty() || !findCurrent(version, issue)) return;
+    const int project = projectOf(issue);
+    if (project < 0) return;
+    const RsGxsId author = view->author();
+    const std::set<RsGxsId> allowed = allowedReporters(mProjects[project]);
+    if (view->comment().size() > MAX_COMMENT_LENGTH)
+    {
+        QMessageBox::warning(view, tr("Add comment"), tr("The comment is too long. It can have up to %1 characters.").arg(MAX_COMMENT_LENGTH));
+        return;
+    }
+    if (author.isNull())
+    {
+        QMessageBox::warning(view, tr("Add comment"), tr("Choose an identity for the comment. If the list is empty, create an identity in RetroShare first."));
+        return;
+    }
+    if (!allowed.empty() && !allowed.count(author))
+    {
+        QMessageBox::warning(view, tr("Add comment"), tr("This identity is not a member of the circle of this project, so nobody would receive the comment. Choose another identity."));
+        return;
+    }
+    const BugShareActivity comment = newActivity(author, view->comment());
+    issue.activities.append(comment);
+    QString error;
+    if (!mStore.update(issue, &error))
+    {
+        QMessageBox::warning(view, tr("BugShare"), error);
+        return;
+    }
+    view->setComment(QString());
+    view->setIssue(issue, RsGxsId());
+    if (!issue.id.isEmpty()) publishComment(issue, comment, view);
+    showChange();
 }
 
 void BugSharePage::createProject()
@@ -1150,6 +1355,8 @@ void BugSharePage::openProject(int index)
     mProjectList->hide();
     mProjectNavigation->show();
     mEmptyView->hide();
+    mEmptyView->parentWidget()->setBackgroundRole(QPalette::NoRole);
+    mEmptyView->parentWidget()->setAutoFillBackground(false);
     mProjectView->show();
     {
         const QSignalBlocker blocker(mFilter);
@@ -1169,6 +1376,9 @@ void BugSharePage::closeProject()
     mProjectList->show();
     mProjectView->hide();
     mEmptyView->show();
+    // Also behind the notices below the welcome page
+    mEmptyView->parentWidget()->setBackgroundRole(QPalette::Base);
+    mEmptyView->parentWidget()->setAutoFillBackground(true);
 }
 
 void BugSharePage::showView(View view)
@@ -1293,9 +1503,12 @@ void BugSharePage::newIssue()
 // Somebody else deleted the issue while the user was editing it
 void BugSharePage::keepDeletedIssue(const BugShareIssue& edited)
 {
-    if (mActiveProject < 0 || idText(mProjects[mActiveProject].groupId) != edited.projectId) return;
+    if (indexOfProject(edited.projectId) < 0) return;
     if (QMessageBox::question(this, tr("Issue deleted"), tr("%1 was deleted while you were editing it. Create a new issue with your text?").arg(edited.key)) != QMessageBox::Yes) return;
-    if (mActiveProject < 0) return;
+    // It can be edited in a window while another project is open
+    const int project = indexOfProject(edited.projectId);
+    if (project < 0 || (project != mActiveProject && !leaveIssue())) return;
+    if (project != mActiveProject) openProject(project);
     BugShareIssueDialog dialog(activeProjectKey(), activeEpics(), allowedReporters(mProjects[mActiveProject]), this);
     dialog.setIssue(edited);
     createIssue(dialog);
@@ -1311,6 +1524,7 @@ void BugSharePage::createIssue(BugShareIssueDialog& dialog)
             refresh();
             // The open issue can now be added to a new epic
             if (!mSelectedKey.isEmpty()) openIssue(mSelectedKey);
+            updateWindows();
             publishIssues();
             return;
         }
@@ -1320,27 +1534,31 @@ void BugSharePage::createIssue(BugShareIssueDialog& dialog)
 
 bool BugSharePage::saveIssue()
 {
-    if (mSelectedKey.isEmpty()) return false;
-    return changeIssue(mPanel->originalIssue(), mPanel->issue());
+    if (mSelectedKey.isEmpty() || !changeIssue(mPanel->originalIssue(), mPanel->issue(), this)) return false;
+    if (!mSelectedKey.isEmpty()) openIssue(mSelectedKey);
+    return true;
 }
 
-void BugSharePage::deleteIssue()
+void BugSharePage::deleteIssue(const BugShareIssue& version, QWidget* parent)
 {
-    if (mSelectedKey.isEmpty()) return;
-    if (QMessageBox::question(this, tr("Delete issue"), tr("Delete %1 permanently?").arg(mSelectedKey)) != QMessageBox::Yes) return;
+    if (QMessageBox::question(parent, tr("Delete issue"), tr("Delete %1 permanently?").arg(version.key)) != QMessageBox::Yes) return;
     BugShareIssue issue;
-    const bool found = mStore.find(mSelectedKey, issue);
-    const RsGxsId author = editorFor(issue, true);
-    if (found && !issue.id.isEmpty() && author.isNull()) return;
-    QString error;
-    if (!mStore.remove(mSelectedKey, &error))
+    if (!findCurrent(version, issue))
     {
-        QMessageBox::warning(this, tr("BugShare"), error);
+        QMessageBox::warning(parent, tr("BugShare"), tr("The selected issue no longer exists."));
         return;
     }
-    if (found && !issue.id.isEmpty()) publishFields(issue, author, BugShareSharing::deletedFields(issue));
-    closeIssue();
-    refresh();
+    const RsGxsId author = editorFor(issue, true);
+    if (!issue.id.isEmpty() && author.isNull()) return;
+    QString error;
+    if (!mStore.remove(issue, &error))
+    {
+        QMessageBox::warning(parent, tr("BugShare"), error);
+        return;
+    }
+    if (!issue.id.isEmpty()) publishFields(issue, author, BugShareSharing::deletedFields(issue));
+    if (!mSelectedKey.isEmpty() && !mStore.find(mSelectedKey, issue)) closeIssue();
+    showChange();
 }
 
 void BugSharePage::selectionChanged()
@@ -1369,7 +1587,7 @@ void BugSharePage::moveIssue(const QString& key, const QString& status)
     if (!leaveIssue() || !mStore.find(key, issue)) return;
     const BugShareIssue previous = issue;
     issue.status = status;
-    changeIssue(previous, issue);
+    changeIssue(previous, issue, this);
 }
 
 // Changes the dates of an issue that was dragged on the timeline
@@ -1380,37 +1598,145 @@ void BugSharePage::scheduleIssue(const QString& key, const QDate& startDate, con
     const BugShareIssue previous = issue;
     issue.startDate = startDate;
     issue.dueDate = dueDate;
-    changeIssue(previous, issue);
+    changeIssue(previous, issue, this);
 }
 
-bool BugSharePage::changeIssue(const BugShareIssue& before, const BugShareIssue& after)
+bool BugSharePage::changeIssue(const BugShareIssue& before, const BugShareIssue& after, QWidget* parent)
 {
     // Somebody else can have changed other fields meanwhile, so only the edited ones are replaced
     BugShareIssue current;
-    if (!mStore.findId(before.id, current) && !mStore.find(before.key, current))
+    if (!findCurrent(before, current))
     {
-        QMessageBox::warning(this, tr("BugShare"), tr("The selected issue no longer exists."));
+        QMessageBox::warning(parent, tr("BugShare"), tr("The selected issue no longer exists."));
         return false;
     }
     if (!current.id.isEmpty() && editorFor(current).isNull())
     {
-        QMessageBox::information(this, tr("BugShare"), tr("Only the project owner, the reporter and the assignee can change this issue."));
+        QMessageBox::information(parent, tr("BugShare"), tr("Only the project owner, the reporter and the assignee can change this issue."));
         refresh();
         return false;
     }
     BugShareIssue issue = BugShareIssue::merged(current, before, after);
     if (!current.id.isEmpty()) ++issue.revision;
+    BugShareActivity activity = newActivity(authorFor(current));
+    activity.changes = BugShareActivity::changesBetween(current, issue);
+    if (!activity.changes.isEmpty()) issue.activities.append(activity);
     QString error;
     if (!mStore.update(issue, &error))
     {
-        QMessageBox::warning(this, tr("BugShare"), error);
+        QMessageBox::warning(parent, tr("BugShare"), error);
         return false;
     }
     if (!current.id.isEmpty()) publishChange(current, issue);
-    refresh();
-    if (!mSelectedKey.isEmpty()) openIssue(mSelectedKey);
+    showChange();
     return true;
 }
+
+// Shows a change of the user everywhere. Forms with unsaved edits keep them.
+void BugSharePage::showChange()
+{
+    refresh();
+    BugShareIssue issue;
+    if (!mSelectedKey.isEmpty() && !mPanel->isModified()) openIssue(mSelectedKey);
+    else if (!mSelectedKey.isEmpty() && mStore.find(mSelectedKey, issue)) mActivity->setIssue(issue, RsGxsId());
+    updateWindows();
+}
+
+void BugSharePage::openWindow(const BugShareIssue& version)
+{
+    for (const QPointer<BugShareIssueWindow>& window : mWindows)
+    {
+        BugShareIssue shown;
+        if (!window || !findCurrent(window->panel()->originalIssue(), shown) || shown.projectId != version.projectId || shown.projectKey != version.projectKey || shown.key != version.key) continue;
+        window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
+        window->raise();
+        window->activateWindow();
+        return;
+    }
+    QPointer<BugShareIssueWindow> window;
+    // The window must exist before it can be used in its own save function
+    const std::shared_ptr<QPointer<BugShareIssueWindow>> self = std::make_shared<QPointer<BugShareIssueWindow>>();
+    window = new BugShareIssueWindow([this, self]() { return *self && saveWindow(*self); });
+    *self = window;
+    BugShareIssuePanel* panel = window->panel();
+    BugShareActivityView* view = window->activityView();
+    connect(panel, &BugShareIssuePanel::saveRequested, this, [this, window]() { saveWindow(window); });
+    connect(panel, &BugShareIssuePanel::deleteRequested, this, [this, window, panel]() { deleteIssue(panel->originalIssue(), window); });
+    connect(view, &BugShareActivityView::commentRequested, this, [this, view, panel]() { addComment(view, panel->originalIssue()); });
+    connect(window, &BugShareIssueWindow::activated, this, [this, panel]() { markIssueRead(panel->originalIssue()); });
+    mWindows.removeAll(QPointer<BugShareIssueWindow>());
+    mWindows.append(window);
+    showInWindow(window, version);
+    window->show();
+    removeNotices(version.projectId, version.id);
+}
+
+void BugSharePage::showInWindow(BugShareIssueWindow* window, const BugShareIssue& issue)
+{
+    window->setWindowTitle(issue.key + " " + issue.summary);
+    window->activityView()->setIssue(issue, authorFor(issue));
+    window->panel()->setEpics(epicsOf(issue.projectId, issue.projectKey));
+    window->panel()->setIssue(issue);
+    window->panel()->setPermissions(issue.id.isEmpty() || !editorFor(issue).isNull(), issue.id.isEmpty() || !editorFor(issue, true).isNull());
+}
+
+bool BugSharePage::saveWindow(BugShareIssueWindow* window)
+{
+    BugShareIssuePanel* panel = window->panel();
+    BugShareIssue issue;
+    if (!changeIssue(panel->originalIssue(), panel->issue(), window) || !findCurrent(panel->originalIssue(), issue)) return false;
+    showInWindow(window, issue);
+    return true;
+}
+
+// Shows the current version of the issues in their windows. Windows of deleted issues are closed.
+void BugSharePage::updateWindows(bool changedByOthers)
+{
+    const QList<QPointer<BugShareIssueWindow>> windows = mWindows;
+    for (const QPointer<BugShareIssueWindow>& window : windows)
+    {
+        if (!window) continue;
+        BugShareIssuePanel* panel = window->panel();
+        BugShareIssue issue;
+        if (!findCurrent(panel->originalIssue(), issue))
+        {
+            if (changedByOthers && panel->isModified())
+            {
+                const BugShareIssue edited = panel->issue();
+                QTimer::singleShot(0, this, [this, edited]() { keepDeletedIssue(edited); });
+            }
+            window->discard();
+            continue;
+        }
+        if (panel->isModified()) window->activityView()->setIssue(issue, RsGxsId());
+        else showInWindow(window, issue);
+        if (window->isActiveWindow() && !panel->isModified()) markIssueRead(issue);
+    }
+}
+
+void BugSharePage::showIssueMenu(const QPoint& position)
+{
+    const QTableWidgetItem* item = mTable->itemAt(position);
+    BugShareIssue issue;
+    if (!item || !mStore.find(item->data(Qt::UserRole).toString(), issue)) return;
+    QMenu* menu = new QMenu(mTable);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    // The issue can change while the menu is open
+    connect(menu->addAction(tr("Open %1 in a new window").arg(issue.key)), &QAction::triggered, this, [this, issue]()
+    {
+        BugShareIssue current;
+        if (findCurrent(issue, current)) openWindow(current);
+    });
+    menu->popup(mTable->viewport()->mapToGlobal(position));
+}
+
+// A right click opens the menu and leaves the open issue as it is
+bool BugSharePage::eventFilter(QObject* object, QEvent* event)
+{
+    if (mTable && object == mTable->viewport() && event->type() == QEvent::MouseButtonPress && static_cast<QMouseEvent*>(event)->button() == Qt::RightButton) return true;
+    return MainPage::eventFilter(object, event);
+}
+
 
 void BugSharePage::openIssue(const QString& key)
 {
@@ -1420,12 +1746,18 @@ void BugSharePage::openIssue(const QString& key)
         closeIssue();
         return;
     }
+    if (key != mSelectedKey) removeNotices(issue.projectId, issue.id);
     mSelectedKey = key;
+    mActivity->setIssue(issue, authorFor(issue));
     mPanel->setEpics(activeEpics());
     mPanel->setIssue(issue);
     mPanel->setPermissions(issue.id.isEmpty() || !editorFor(issue).isNull(), issue.id.isEmpty() || !editorFor(issue, true).isNull());
+    const bool opened = mActivity->isHidden();
     mPanelArea->show();
+    mActivity->show();
     selectRow(key);
+    // The list is lower now, after the layout
+    if (opened) QTimer::singleShot(0, mTable, [this]() { if (mTable->currentItem()) mTable->scrollToItem(mTable->currentItem()); });
     markOpenIssueRead();
 }
 
@@ -1433,6 +1765,7 @@ void BugSharePage::closeIssue()
 {
     mSelectedKey.clear();
     mPanelArea->hide();
+    mActivity->hide();
     selectRow(QString());
 }
 
@@ -1470,8 +1803,13 @@ QString BugSharePage::activeProjectKey() const
 
 QList<BugShareIssue> BugSharePage::activeEpics() const
 {
+    return mActiveProject < 0 ? QList<BugShareIssue>() : epicsOf(idText(mProjects[mActiveProject].groupId), activeProjectKey());
+}
+
+QList<BugShareIssue> BugSharePage::epicsOf(const QString& projectId, const QString& projectKey) const
+{
     QList<BugShareIssue> epics;
-    for (const BugShareIssue& issue : mStore.all())
+    for (const BugShareIssue& issue : mStore.all(projectId, projectKey))
     {
         if (issue.isEpic()) epics.append(issue);
     }

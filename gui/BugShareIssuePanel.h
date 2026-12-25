@@ -25,6 +25,8 @@ public:
     void setIssue(const BugShareIssue& issue);
     // The issue as setIssue() got it, without the edits in the form
     BugShareIssue originalIssue() const;
+    // In a window of its own the window has the close button
+    void hideCloseButton();
     void setPermissions(bool canEdit, bool canDelete);
     BugShareIssue issue() const;
     bool isModified() const;
