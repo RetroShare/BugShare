@@ -61,7 +61,7 @@ private slots:
     void moveIssue(const QString& key, const QString& status);
     void scheduleIssue(const QString& key, const QDate& startDate, const QDate& dueDate);
     void refresh();
-    void updateAssignee(const QString& id);
+    void updateIdentity(const QString& id);
     void showLoaded(const QList<rsbugshare::BugShareProject>& projects, const QList<BugShareIssue>& issues);
     void shareLabelColors();
     void unsubscribeProject();
@@ -70,6 +70,11 @@ private:
 
     QWidget* createNavigation();
     QWidget* createContent();
+    void createTable();
+    void createColumnMenu();
+    void restoreColumnOrder();
+    void saveColumnOrder();
+    void saveSorting(int column, Qt::SortOrder order);
     void showProjectButtons();
     void showProjectHeader();
     void showOtherProjects(const QList<rsbugshare::BugShareProject>& projects);
@@ -124,6 +129,7 @@ private:
     QButtonGroup* mViewButtons = nullptr;
     QLabel* mViewTitle = nullptr;
     QLineEdit* mFilter = nullptr;
+    QPushButton* mColumns = nullptr;
     QPushButton* mMarkAllRead = nullptr;
     QPushButton* mNewIssue = nullptr;
     QWidget* mEmptyView = nullptr;

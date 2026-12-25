@@ -12,15 +12,20 @@
 #include "BugShareAvatars.h"
 #include "BugShareBoard.h"
 #include "BugShareExchange.h"
+#include "BugShareIndicators.h"
 #include "BugShareIssueDialog.h"
 #include "BugShareIssuePanel.h"
 #include "BugShareLabels.h"
 #include "BugShareNavigation.h"
 #include "BugShareProjectDialog.h"
 #include "BugShareSharing.h"
+#include "BugShareStatusColorsDialog.h"
 #include "BugShareTimeline.h"
 #include "BugShareUserNotify.h"
 #include <QButtonGroup>
+#include <QCheckBox>
+#include <QCollator>
+#include <QDateTime>
 #include <QEvent>
 #include <QFile>
 #include <QFrame>
@@ -32,6 +37,8 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPointer>
@@ -46,16 +53,128 @@
 #include <QTableWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 #include <retroshare/rsgxscircles.h>
 #include <retroshare/rsidentity.h>
 #include <retroshare/rsinit.h>
+#include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace
 {
     // Columns of the Issues view
-    const int COLUMN_ASSIGNEE = 5;
-    const int COLUMN_LABELS = 6;
-    const int ROLE_ASSIGNEE_ID = Qt::UserRole + 1;
+    enum Column { ColumnType, ColumnKey, ColumnSummary, ColumnPriority, ColumnStatus, ColumnAssignee, ColumnReporter, ColumnLabels, ColumnCreated, ColumnUpdated, ColumnDue, ColumnCount };
+    const int ROLE_IDENTITY_ID = Qt::UserRole + 1;
+
+    // Names of the columns in the settings, in the same order
+    const char* const COLUMN_NAMES[ColumnCount] = {"type", "key", "summary", "priority", "status", "assignee", "reporter", "labels", "created", "updated", "due"};
+
+    // Columns that the user can show or hide
+    struct OptionalColumn
+    {
+        Column column;
+        const char* setting;
+        bool shown; // Until the user changes it
+    };
+    const OptionalColumn OPTIONAL_COLUMNS[] = {
+        {ColumnReporter, "bugshare/columns/reporter", true},
+        {ColumnCreated, "bugshare/columns/created", false},
+        {ColumnUpdated, "bugshare/columns/updated", false},
+        {ColumnDue, "bugshare/columns/due", false}
+    };
+
+    QString dateText(const QDate& date)
+    {
+        return date.isValid() ? QLocale().toString(date, "d MMM yyyy") : QString();
+    }
+
+    // The local day of a stored time
+    QString dayText(const QString& time)
+    {
+        return dateText(QDateTime::fromString(time, Qt::ISODate).toLocalTime().date());
+    }
+
+    struct SortValue
+    {
+        bool empty = false;
+        qint64 number = 0; // Goes before the text
+        QString text;
+    };
+
+    SortValue sortValue(const BugShareIssue& issue, int column)
+    {
+        SortValue value;
+        // Values that this version does not know go behind the others
+        const auto setPosition = [&value](const QStringList& values, const QString& text)
+        {
+            const int position = values.indexOf(text);
+            value.number = position < 0 ? values.size() : position;
+            value.text = text;
+        };
+        const auto setText = [&value](const QString& text)
+        {
+            value.text = text;
+            value.empty = text.isEmpty();
+        };
+        const auto setTime = [&value](const QString& text)
+        {
+            const QDateTime time = QDateTime::fromString(text, Qt::ISODate);
+            value.empty = !time.isValid();
+            if (time.isValid()) value.number = time.toMSecsSinceEpoch();
+        };
+        switch (column)
+        {
+        case ColumnType: setPosition(BugShareIssue::types(), issue.type); break;
+        case ColumnSummary: setText(issue.summary); break;
+        case ColumnPriority: setPosition(BugShareIssue::priorities(), issue.priority); break;
+        case ColumnStatus: setPosition(BugShareIssue::statuses(), issue.status); break;
+        case ColumnAssignee: setText(issue.assigneeName()); break;
+        case ColumnReporter: setText(issue.reporterName()); break;
+        case ColumnLabels: setText(issue.labels); break;
+        case ColumnCreated: setTime(issue.created); break;
+        case ColumnUpdated: setTime(issue.updated); break;
+        case ColumnDue:
+            value.empty = !issue.dueDate.isValid();
+            value.number = issue.dueDate.toJulianDay();
+            break;
+        default: // The number of the key, so that 10 comes after 9
+            value.number = issue.key.section('-', -1).toLongLong();
+            value.text = issue.key;
+            break;
+        }
+        return value;
+    }
+
+    // Issues without a value are last in both directions, and equal ones are in the order of their keys
+    QList<BugShareIssue> sorted(const QList<BugShareIssue>& issues, int column, Qt::SortOrder order)
+    {
+        struct Entry
+        {
+            SortValue value;
+            SortValue key;
+            BugShareIssue issue;
+        };
+        std::vector<Entry> entries;
+        for (const BugShareIssue& issue : issues) entries.push_back({sortValue(issue, column), sortValue(issue, ColumnKey), issue});
+        QCollator collator;
+        collator.setCaseSensitivity(Qt::CaseInsensitive);
+        const auto compare = [&collator](const SortValue& a, const SortValue& b)
+        {
+            if (a.number != b.number) return a.number < b.number ? -1 : 1;
+            return collator.compare(a.text, b.text);
+        };
+        std::stable_sort(entries.begin(), entries.end(), [&compare, order](const Entry& a, const Entry& b)
+        {
+            if (a.value.empty != b.value.empty) return b.value.empty;
+            const int result = a.value.empty ? 0 : compare(a.value, b.value);
+            if (result != 0) return order == Qt::AscendingOrder ? result < 0 : result > 0;
+            return compare(a.key, b.key) < 0;
+        });
+        QList<BugShareIssue> result;
+        for (const Entry& entry : entries) result.append(entry.issue);
+        return result;
+    }
 
     QString projectText(const rsbugshare::BugShareProject& project)
     {
@@ -343,6 +462,8 @@ QWidget* BugSharePage::createContent()
     mFilter = new QLineEdit(mProjectView);
     mFilter->setPlaceholderText(tr("Search issues"));
     connect(mFilter, &QLineEdit::textChanged, this, &BugSharePage::refresh);
+    mColumns = new QPushButton(tr("Columns"), mProjectView);
+    mColumns->setToolTip(tr("Choose the columns and the status colors of the list"));
     mMarkAllRead = new QPushButton(tr("Mark all as read"), mProjectView);
     mMarkAllRead->hide();
     connect(mMarkAllRead, &QPushButton::clicked, this, &BugSharePage::markAllRead);
@@ -352,19 +473,15 @@ QWidget* BugSharePage::createContent()
     toolbar->addWidget(mViewTitle);
     toolbar->addStretch();
     toolbar->addWidget(mFilter);
+    toolbar->addWidget(mColumns);
     toolbar->addWidget(mMarkAllRead);
     toolbar->addWidget(mNewIssue);
     projectLayout->addLayout(toolbar);
 
-    mTable = new QTableWidget(mProjectView);
-    mTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    mTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    mTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    mTable->horizontalHeader()->setStretchLastSection(true);
-    mTable->setIconSize(QSize(20, 20));
-    mTable->setItemDelegateForColumn(COLUMN_LABELS, new BugShareLabelDelegate(mTable));
+    createTable();
+    createColumnMenu();
     connect(BugShareLabels::instance(), &BugShareLabels::colorsChanged, mTable->viewport(), static_cast<void (QWidget::*)()>(&QWidget::update));
-    connect(BugShareAvatars::instance(), &BugShareAvatars::loaded, this, &BugSharePage::updateAssignee);
+    connect(BugShareAvatars::instance(), &BugShareAvatars::loaded, this, &BugSharePage::updateIdentity);
     // Queued, because leaving a modified bug opens a message box
     connect(mTable, &QTableWidget::itemSelectionChanged, this, &BugSharePage::selectionChanged, Qt::QueuedConnection);
 
@@ -403,6 +520,112 @@ QWidget* BugSharePage::createContent()
     projectLayout->addWidget(issueSplitter, 1);
     pageLayout->addWidget(mProjectView, 1);
     return content;
+}
+
+void BugSharePage::createTable()
+{
+    mTable = new QTableWidget(0, ColumnCount, mProjectView);
+    mTable->setHorizontalHeaderLabels({tr("Type"), tr("Key"), tr("Summary"), tr("Priority"), tr("Status"), tr("Assignee"), tr("Reporter"), tr("Labels"), tr("Created date"), tr("Updated date"), tr("Due date")});
+    mTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    mTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    mTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    mTable->horizontalHeader()->setStretchLastSection(true);
+    mTable->setIconSize(QSize(20, 20));
+    mTable->setItemDelegateForColumn(ColumnStatus, new BugShareStatusDelegate(mTable));
+    mTable->setItemDelegateForColumn(ColumnPriority, new BugSharePriorityDelegate(mTable));
+    mTable->setItemDelegateForColumn(ColumnLabels, new BugShareLabelDelegate(mTable));
+    mTable->ensurePolished(); // The style can change the font
+    mTable->setColumnWidth(ColumnStatus, qMax(mTable->columnWidth(ColumnStatus), BugShareIndicators::statusWidth(mTable->font())));
+    mTable->setColumnWidth(ColumnPriority, 90);
+    for (const int column : {ColumnAssignee, ColumnReporter}) mTable->setColumnWidth(column, 140);
+    // Bold like the unread issues, and with some room for the margins
+    QFont bold = mTable->font();
+    bold.setBold(true);
+    const int dateWidth = QFontMetrics(bold).boundingRect(dateText(QDate(2026, 9, 30))).width() + 20;
+    for (const int column : {ColumnCreated, ColumnUpdated, ColumnDue}) mTable->setColumnWidth(column, qMax(mTable->columnWidth(column), dateWidth));
+
+    // The page sorts the issues itself, because the values of some columns are not in alphabetical order
+    int sortColumn = ColumnKey;
+    const QString sortName = QSettings().value("bugshare/sortColumn").toString();
+    for (int column = 0; column < ColumnCount; ++column)
+    {
+        if (sortName == QLatin1String(COLUMN_NAMES[column])) sortColumn = column;
+    }
+    QHeaderView* header = mTable->horizontalHeader();
+    header->setSectionsClickable(true);
+    header->setSortIndicator(sortColumn, QSettings().value("bugshare/sortDescending").toBool() ? Qt::DescendingOrder : Qt::AscendingOrder);
+    header->setSortIndicatorShown(true);
+    connect(header, &QHeaderView::sortIndicatorChanged, this, &BugSharePage::saveSorting);
+
+    restoreColumnOrder();
+    header->setSectionsMovable(true);
+    connect(header, &QHeaderView::sectionMoved, this, &BugSharePage::saveColumnOrder);
+}
+
+// Columns that the settings do not know stay behind the others
+void BugSharePage::restoreColumnOrder()
+{
+    QHeaderView* header = mTable->horizontalHeader();
+    int position = 0;
+    for (const QString& name : QSettings().value("bugshare/columnOrder").toStringList())
+    {
+        for (int column = 0; column < ColumnCount; ++column)
+        {
+            if (name != QLatin1String(COLUMN_NAMES[column]) || header->visualIndex(column) < position) continue;
+            header->moveSection(header->visualIndex(column), position++);
+        }
+    }
+}
+
+void BugSharePage::saveColumnOrder()
+{
+    QStringList names;
+    for (int position = 0; position < ColumnCount; ++position) names.append(QString::fromLatin1(COLUMN_NAMES[mTable->horizontalHeader()->logicalIndex(position)]));
+    QSettings().setValue("bugshare/columnOrder", names);
+}
+
+void BugSharePage::saveSorting(int column, Qt::SortOrder order)
+{
+    if (column < 0 || column >= ColumnCount) return;
+    QSettings().setValue("bugshare/sortColumn", QString::fromLatin1(COLUMN_NAMES[column]));
+    QSettings().setValue("bugshare/sortDescending", order == Qt::DescendingOrder);
+    refresh();
+}
+
+// Lets the user show or hide the optional columns. The menu stays open, so that several can be changed at once.
+void BugSharePage::createColumnMenu()
+{
+    QMenu* menu = new QMenu(mColumns);
+    QWidget* boxes = new QWidget(menu);
+    QVBoxLayout* layout = new QVBoxLayout(boxes);
+    for (const OptionalColumn& optional : OPTIONAL_COLUMNS)
+    {
+        const int column = optional.column;
+        const QString setting = QString::fromLatin1(optional.setting);
+        const bool shown = QSettings().value(setting, optional.shown).toBool();
+        mTable->setColumnHidden(column, !shown);
+        QCheckBox* box = new QCheckBox(mTable->horizontalHeaderItem(column)->text(), boxes);
+        box->setChecked(shown);
+        connect(box, &QCheckBox::toggled, this, [this, column, setting](bool checked)
+        {
+            mTable->setColumnHidden(column, !checked);
+            QSettings().setValue(setting, checked);
+            // A hidden column can not show that the list is sorted by it
+            QHeaderView* header = mTable->horizontalHeader();
+            if (!checked && header->sortIndicatorSection() == column) header->setSortIndicator(ColumnKey, Qt::AscendingOrder);
+        });
+        layout->addWidget(box);
+    }
+    QWidgetAction* action = new QWidgetAction(menu);
+    action->setDefaultWidget(boxes);
+    menu->addAction(action);
+    menu->addSeparator();
+    menu->addAction(tr("Status colors..."), this, [this]()
+    {
+        BugShareStatusColorsDialog dialog(this);
+        if (dialog.exec() == QDialog::Accepted) mTable->viewport()->update();
+    });
+    mColumns->setMenu(menu);
 }
 
 void BugSharePage::showProjectButtons()
@@ -917,8 +1140,9 @@ void BugSharePage::showView(View view)
         mViews->setCurrentWidget(mTable);
         break;
     }
+    mColumns->setVisible(view == ViewIssues);
     refresh();
-    if (view == ViewIssues) mTable->setColumnWidth(2, 260); // Summary
+    if (view == ViewIssues) mTable->setColumnWidth(ColumnSummary, 260);
 }
 
 void BugSharePage::refresh()
@@ -956,16 +1180,14 @@ void BugSharePage::fillTable(const QList<BugShareIssue>& issues)
 {
     const QSignalBlocker blocker(mTable);
     const int position = mTable->verticalScrollBar()->value();
-    const QStringList headers = {tr("Type"), tr("Key"), tr("Summary"), tr("Status"), tr("Priority"), tr("Assignee"), tr("Labels")};
     mTable->setRowCount(0);
-    mTable->setColumnCount(headers.size());
-    mTable->setHorizontalHeaderLabels(headers);
 
-    for (const BugShareIssue& issue : issues)
+    const QHeaderView* header = mTable->horizontalHeader();
+    for (const BugShareIssue& issue : sorted(issues, header->sortIndicatorSection(), header->sortIndicatorOrder()))
     {
         const int row = mTable->rowCount();
         mTable->insertRow(row);
-        const QStringList values = {BugShareIssue::displayName(issue.type), issue.key, issue.summary, BugShareIssue::displayName(issue.status), BugShareIssue::displayName(issue.priority), issue.assigneeName(), issue.labels};
+        const QStringList values = {BugShareIssue::displayName(issue.type), issue.key, issue.summary, BugShareIssue::displayName(issue.priority), BugShareIssue::displayName(issue.status), issue.assigneeName(), issue.reporterName(), issue.labels, dayText(issue.created), dayText(issue.updated), dateText(issue.dueDate)};
         for (int column = 0; column < values.size(); ++column)
         {
             QTableWidgetItem* item = new QTableWidgetItem(values[column]);
@@ -975,31 +1197,41 @@ void BugSharePage::fillTable(const QList<BugShareIssue>& issues)
             item->setFont(font);
             mTable->setItem(row, column, item);
         }
-        mTable->item(row, 0)->setIcon(QIcon(BugShareIssue::typeIconPath(issue.type)));
-        if (!values[COLUMN_ASSIGNEE].isEmpty())
+        mTable->item(row, ColumnType)->setIcon(QIcon(BugShareIssue::typeIconPath(issue.type)));
+        mTable->item(row, ColumnStatus)->setData(BugShareStatusDelegate::ROLE_VALUE, issue.status);
+        mTable->item(row, ColumnPriority)->setData(BugSharePriorityDelegate::ROLE_VALUE, issue.priority);
+        mTable->item(row, ColumnPriority)->setToolTip(values[ColumnPriority]);
+        const auto showIdentity = [this, row, &values](int column, const QString& id)
         {
-            QTableWidgetItem* assignee = mTable->item(row, COLUMN_ASSIGNEE);
-            assignee->setData(ROLE_ASSIGNEE_ID, issue.assigneeId);
-            assignee->setIcon(BugShareAvatars::instance()->icon(issue.assigneeId));
-        }
+            if (values[column].isEmpty()) return;
+            QTableWidgetItem* item = mTable->item(row, column);
+            item->setData(ROLE_IDENTITY_ID, id);
+            item->setIcon(BugShareAvatars::instance()->icon(id));
+        };
+        showIdentity(ColumnAssignee, issue.assigneeId);
+        showIdentity(ColumnReporter, issue.reporterId);
     }
     mTable->doItemsLayout();
     mTable->verticalScrollBar()->setValue(position);
 }
 
 // Shows the avatar and nickname of an identity that was not loaded yet when the list was filled
-void BugSharePage::updateAssignee(const QString& id)
+void BugSharePage::updateIdentity(const QString& id)
 {
     mBoard->updateAssignee(id);
     if (mView != ViewIssues) return;
     for (int row = 0; row < mTable->rowCount(); ++row)
     {
-        QTableWidgetItem* item = mTable->item(row, COLUMN_ASSIGNEE);
-        if (item->data(ROLE_ASSIGNEE_ID).toString() != id) continue;
-        BugShareIssue issue;
-        if (mStore.find(item->data(Qt::UserRole).toString(), issue)) item->setText(issue.assigneeName());
-        item->setIcon(BugShareAvatars::instance()->icon(id));
+        for (const int column : {ColumnAssignee, ColumnReporter})
+        {
+            QTableWidgetItem* item = mTable->item(row, column);
+            if (item->data(ROLE_IDENTITY_ID).toString() != id) continue;
+            item->setText(BugShareIssue::identityName(id, item->text()));
+            item->setIcon(BugShareAvatars::instance()->icon(id));
+        }
     }
+    const int sortColumn = mTable->horizontalHeader()->sortIndicatorSection();
+    if (sortColumn == ColumnAssignee || sortColumn == ColumnReporter) refresh();
 }
 
 void BugSharePage::newIssue()

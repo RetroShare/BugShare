@@ -8,6 +8,7 @@
  *******************************************************************************/
 #include "BugShareIssueDialog.h"
 #include "ui_BugShareIssueDialog.h"
+#include "BugShareIndicators.h"
 #include <QMessageBox>
 BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<BugShareIssue>& epics, const std::set<RsGxsId>& allowedReporters, QWidget* parent) : QDialog(parent), mUi(new Ui::BugShareIssueDialog), mProjectKey(projectKey)
 {
@@ -15,7 +16,7 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<
     setWindowTitle(tr("Create issue — %1").arg(projectKey));
     mUi->title->setText(tr("Create issue in project %1").arg(projectKey));
     for (const QString& value : BugShareIssue::types()) mUi->typeCombo->addItem(QIcon(BugShareIssue::typeIconPath(value)), BugShareIssue::displayName(value), value);
-    for (const QString& value : BugShareIssue::priorities()) mUi->priorityCombo->addItem(BugShareIssue::displayName(value), value);
+    for (const QString& value : BugShareIssue::priorities()) mUi->priorityCombo->addItem(BugShareIndicators::priorityIcon(value), BugShareIssue::displayName(value), value);
     for (const QString& value : BugShareIssue::severities()) mUi->severityCombo->addItem(BugShareIssue::displayName(value), value);
     mUi->priorityCombo->setCurrentIndex(mUi->priorityCombo->findData("Medium"));
     mUi->severityCombo->setCurrentIndex(mUi->severityCombo->findData("Medium"));

@@ -9,6 +9,7 @@
 #include "BugShareIssuePanel.h"
 #include "ui_BugShareIssuePanel.h"
 #include "BugShareAvatars.h"
+#include "BugShareIndicators.h"
 #include <QDateTime>
 #include <QLocale>
 
@@ -26,7 +27,7 @@ BugShareIssuePanel::BugShareIssuePanel(QWidget* parent) : QWidget(parent), mUi(n
     mUi->setupUi(this);
     for (const QString& value : BugShareIssue::types()) mUi->typeCombo->addItem(QIcon(BugShareIssue::typeIconPath(value)), BugShareIssue::displayName(value), value);
     for (const QString& value : BugShareIssue::statuses()) mUi->statusCombo->addItem(BugShareIssue::displayName(value), value);
-    for (const QString& value : BugShareIssue::priorities()) mUi->priorityCombo->addItem(BugShareIssue::displayName(value), value);
+    for (const QString& value : BugShareIssue::priorities()) mUi->priorityCombo->addItem(BugShareIndicators::priorityIcon(value), BugShareIssue::displayName(value), value);
     for (const QString& value : BugShareIssue::severities()) mUi->severityCombo->addItem(BugShareIssue::displayName(value), value);
 
     connect(mUi->summaryEdit, &QLineEdit::textChanged, this, &BugShareIssuePanel::updateButtons);

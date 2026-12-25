@@ -11,6 +11,10 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Show the GXS avatars of assignees and reporters.
 - Choose the issue type: Bug, Feature, Task or Epic, each with a colored icon.
 - Track bug summary, description, status, priority, severity, reporter, assignee, and labels.
+- See the priority as an arrow icon and the status as a colored tag in the Issues list.
+- Sort the Issues list with a click on a column. Drag a column to move it. The last sorting and the order of the columns are used again after a restart.
+- Change the color of every status with *Status colors* in the *Columns* menu.
+- Choose optional columns for the Issues list: Reporter, Created date, Updated date and Due date.
 - Show labels as colored tags. Every label gets a color, which the user can change.
 - Open a bug beside the Issues list or the Board to edit it, change its status, or delete it.
 - Show the issues of a project as cards on the Board and drag them between To do, In progress, In review and Done.
@@ -47,6 +51,7 @@ gui/BugShareColors.h         Colors that suit the light and dark styles
 gui/BugShareDateChooser.*    Field to pick or clear a date
 gui/BugShareEpicChooser.*    Field to pick the epic of an issue
 gui/BugShareExchange.*       Loads and publishes shared projects and issues
+gui/BugShareIndicators.*     Priority icons and status tags
 gui/BugShareIssueDialog.*    Create-bug dialog and form
 gui/BugShareIssuePanel.*     Bug details, edit and delete panel
 gui/BugShareLabelChooser.*   Field to pick, add and color labels
@@ -54,6 +59,7 @@ gui/BugShareLabels.*         Label colors and drawing of label tags
 gui/BugShareNavigation.*     Rows, headings and project tiles of the left navigation
 gui/BugSharePopup.*          Placement of the chooser popups
 gui/BugShareProjectDialog.*  Create/edit-project dialog and form
+gui/BugShareStatusColorsDialog.* Setting for the status colors
 gui/BugShareTimeline.*       Timeline with a bar per issue
 gui/BugShareUserNotify.*     Number of unread issues on the BugShare button of RetroShare
 interface/                   BugShare service data types
