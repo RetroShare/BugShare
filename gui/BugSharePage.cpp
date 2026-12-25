@@ -12,6 +12,7 @@
 #include "BugShareAvatars.h"
 #include "BugShareBoard.h"
 #include "BugShareExchange.h"
+#include "BugShareFile.h"
 #include "BugShareIndicators.h"
 #include "BugShareIssueDialog.h"
 #include "BugShareIssuePanel.h"
@@ -27,7 +28,6 @@
 #include <QCollator>
 #include <QDateTime>
 #include <QEvent>
-#include <QFile>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -43,7 +43,6 @@
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
@@ -51,13 +50,14 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidgetAction>
 #include <retroshare/rsgxscircles.h>
 #include <retroshare/rsidentity.h>
-#include <retroshare/rsinit.h>
 #include <algorithm>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -66,9 +66,15 @@ namespace
     // Columns of the Issues view
     enum Column { ColumnType, ColumnKey, ColumnSummary, ColumnPriority, ColumnStatus, ColumnAssignee, ColumnReporter, ColumnLabels, ColumnCreated, ColumnUpdated, ColumnDue, ColumnCount };
     const int ROLE_IDENTITY_ID = Qt::UserRole + 1;
+    const char* const PROJECTS_FILE = "bugshare_projects.json";
 
     // Names of the columns in the settings, in the same order
     const char* const COLUMN_NAMES[ColumnCount] = {"type", "key", "summary", "priority", "status", "assignee", "reporter", "labels", "created", "updated", "due"};
+
+    QString columnWidthSetting(int column)
+    {
+        return "bugshare/columnWidths/" + QString::fromLatin1(COLUMN_NAMES[column]);
+    }
 
     // Columns that the user can show or hide
     struct OptionalColumn
@@ -139,7 +145,8 @@ namespace
             value.number = issue.dueDate.toJulianDay();
             break;
         default: // The number of the key, so that 10 comes after 9
-            value.number = issue.key.section('-', -1).toLongLong();
+            value.number = issue.keyNumber();
+            if (value.number == 0) value.number = std::numeric_limits<int>::max();
             value.text = issue.key;
             break;
         }
@@ -537,12 +544,16 @@ void BugSharePage::createTable()
     mTable->ensurePolished(); // The style can change the font
     mTable->setColumnWidth(ColumnStatus, qMax(mTable->columnWidth(ColumnStatus), BugShareIndicators::statusWidth(mTable->font())));
     mTable->setColumnWidth(ColumnPriority, 90);
+    mTable->setColumnWidth(ColumnSummary, 260);
     for (const int column : {ColumnAssignee, ColumnReporter}) mTable->setColumnWidth(column, 140);
     // Bold like the unread issues, and with some room for the margins
     QFont bold = mTable->font();
     bold.setBold(true);
     const int dateWidth = QFontMetrics(bold).boundingRect(dateText(QDate(2026, 9, 30))).width() + 20;
     for (const int column : {ColumnCreated, ColumnUpdated, ColumnDue}) mTable->setColumnWidth(column, qMax(mTable->columnWidth(column), dateWidth));
+
+    restoreColumnWidths();
+    connect(mTable->horizontalHeader(), &QHeaderView::sectionResized, this, &BugSharePage::saveColumnWidth);
 
     // The page sorts the issues itself, because the values of some columns are not in alphabetical order
     int sortColumn = ColumnKey;
@@ -560,6 +571,27 @@ void BugSharePage::createTable()
     restoreColumnOrder();
     header->setSectionsMovable(true);
     connect(header, &QHeaderView::sectionMoved, this, &BugSharePage::saveColumnOrder);
+}
+
+void BugSharePage::restoreColumnWidths()
+{
+    for (int column = 0; column < ColumnCount; ++column)
+    {
+        const int width = QSettings().value(columnWidthSetting(column)).toInt();
+        if (width > 0) mTable->setColumnWidth(column, width);
+    }
+}
+
+void BugSharePage::saveColumnWidth(int column, int, int width)
+{
+    // The last column fills the rest of the list, so its width is not the choice of the user
+    const QHeaderView* header = mTable->horizontalHeader();
+    bool last = true;
+    for (int position = header->visualIndex(column) + 1; position < ColumnCount; ++position)
+    {
+        if (!header->isSectionHidden(header->logicalIndex(position))) last = false;
+    }
+    if (width > 0 && !last && column < ColumnCount) QSettings().setValue(columnWidthSetting(column), width);
 }
 
 // Columns that the settings do not know stay behind the others
@@ -724,6 +756,14 @@ void BugSharePage::showEvent(QShowEvent* event)
 {
     MainPage::showEvent(event);
     markOpenIssueRead();
+    // Later, because a message must not stop RetroShare from showing the page
+    QTimer::singleShot(0, this, &BugSharePage::showFileProblems);
+}
+
+void BugSharePage::showFileProblems()
+{
+    const QStringList problems = BugShareFile::takeProblems();
+    if (!problems.isEmpty()) QMessageBox::warning(this, tr("BugShare"), problems.join("\n\n"));
 }
 
 void BugSharePage::changeEvent(QEvent* event)
@@ -848,7 +888,9 @@ void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, 
     projects.append(joined);
     mProjects = projects;
     if (adopted) saveProjects();
-    mStore.setPublishedIssues(issues);
+    QHash<QString, int> lastNumbers;
+    for (const rsbugshare::BugShareProject& project : loaded) lastNumbers.insert(idText(project.groupId), project.lastNumber);
+    mStore.setPublishedIssues(issues, lastNumbers);
     mUnread.clear();
     for (const BugShareIssue& issue : issues)
     {
@@ -882,7 +924,15 @@ void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, 
                 if (mStore.findId(mPanel->originalIssue().id, issue)) mSelectedKey = issue.key;
                 const bool exists = mStore.find(mSelectedKey, issue);
                 if (exists && !mPanel->isModified()) openIssue(mSelectedKey);
-                else if (!exists) closeIssue();
+                else if (!exists)
+                {
+                    if (mPanel->isModified())
+                    {
+                        const BugShareIssue edited = mPanel->issue();
+                        QTimer::singleShot(0, this, [this, edited]() { keepDeletedIssue(edited); });
+                    }
+                    closeIssue();
+                }
             }
             refresh();
         }
@@ -1142,7 +1192,6 @@ void BugSharePage::showView(View view)
     }
     mColumns->setVisible(view == ViewIssues);
     refresh();
-    if (view == ViewIssues) mTable->setColumnWidth(ColumnSummary, 260);
 }
 
 void BugSharePage::refresh()
@@ -1238,6 +1287,22 @@ void BugSharePage::newIssue()
 {
     if (mActiveProject < 0 || !leaveIssue()) return;
     BugShareIssueDialog dialog(activeProjectKey(), activeEpics(), allowedReporters(mProjects[mActiveProject]), this);
+    createIssue(dialog);
+}
+
+// Somebody else deleted the issue while the user was editing it
+void BugSharePage::keepDeletedIssue(const BugShareIssue& edited)
+{
+    if (mActiveProject < 0 || idText(mProjects[mActiveProject].groupId) != edited.projectId) return;
+    if (QMessageBox::question(this, tr("Issue deleted"), tr("%1 was deleted while you were editing it. Create a new issue with your text?").arg(edited.key)) != QMessageBox::Yes) return;
+    if (mActiveProject < 0) return;
+    BugShareIssueDialog dialog(activeProjectKey(), activeEpics(), allowedReporters(mProjects[mActiveProject]), this);
+    dialog.setIssue(edited);
+    createIssue(dialog);
+}
+
+void BugSharePage::createIssue(BugShareIssueDialog& dialog)
+{
     while (dialog.exec() == QDialog::Accepted && mActiveProject >= 0)
     {
         QString error;
@@ -1415,9 +1480,7 @@ QList<BugShareIssue> BugSharePage::activeEpics() const
 
 void BugSharePage::loadProjects()
 {
-    QFile file(QString::fromStdString(RsAccounts::AccountDirectory() + "/bugshare_projects.json"));
-    if (!file.open(QIODevice::ReadOnly)) return;
-    for (const QJsonValue& value : QJsonDocument::fromJson(file.readAll()).array())
+    for (const QJsonValue& value : BugShareFile::load(PROJECTS_FILE).array())
     {
         const QJsonObject object = value.toObject();
         rsbugshare::BugShareProject project;
@@ -1464,11 +1527,5 @@ bool BugSharePage::saveProjects(QString* error) const
         if (!project.groupId.isNull()) object["groupId"] = idText(project.groupId);
         array.append(object);
     }
-    QSaveFile file(QString::fromStdString(RsAccounts::AccountDirectory() + "/bugshare_projects.json"));
-    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(array).toJson(QJsonDocument::Indented)) < 0 || !file.commit())
-    {
-        if (error) *error = tr("Could not save BugShare data to the RetroShare profile.");
-        return false;
-    }
-    return true;
+    return BugShareFile::save(PROJECTS_FILE, QJsonDocument(array), error);
 }

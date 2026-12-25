@@ -38,6 +38,11 @@ namespace
         return qBound(0, field(bug, FIELD_REVISION).toInt(), MAX_REVISION);
     }
 
+    QRegularExpression keyFormat(const QString& projectKey)
+    {
+        return QRegularExpression("^" + QRegularExpression::escape(projectKey) + "-[0-9]{1,9}$");
+    }
+
     QString isoTime(rstime_t time)
     {
         return QDateTime::fromSecsSinceEpoch(time, Qt::UTC).toString(Qt::ISODate);
@@ -104,7 +109,7 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
     std::sort(roots.begin(), roots.end(), isEarlier);
 
     const QString projectKey = QString::fromStdString(project.key);
-    const QRegularExpression keyFormat("^" + QRegularExpression::escape(projectKey) + "-[0-9]{1,9}$");
+    const QRegularExpression format = keyFormat(projectKey);
     QList<BugShareIssue> result;
     QHash<QString, QString> epicIds; // Epic ID by issue ID
     QHash<QString, QString> keys;    // Key by issue ID
@@ -145,7 +150,7 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
 
         // Two people can use the same key at the same time. The later issue gets an addition.
         issue.key = field(*root, FIELD_KEY);
-        if (!keyFormat.match(issue.key).hasMatch()) issue.key = projectKey + "-" + issue.id.left(6);
+        if (!format.match(issue.key).hasMatch()) issue.key = projectKey + "-" + issue.id.left(6);
         if (usedKeys.contains(issue.key)) issue.key += "-" + issue.id.left(6);
         usedKeys.insert(issue.key);
         keys.insert(issue.id, issue.key);
@@ -157,4 +162,24 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
         if (!issue.isEpic()) issue.epicKey = keys.value(epicIds.value(issue.id));
     }
     return result;
+}
+
+int BugShareSharing::lastNumber(const BugShareProject& project, const std::vector<BugShareBug>& bugs)
+{
+    BugShareIssue issue;
+    issue.projectKey = QString::fromStdString(project.key);
+    const QRegularExpression format = keyFormat(issue.projectKey);
+    std::vector<int> numbers;
+    for (const BugShareBug& bug : bugs)
+    {
+        if (bug.projectId != project.groupId || !bug.bugId.isNull()) continue;
+        issue.key = field(bug, FIELD_KEY);
+        numbers.push_back(format.match(issue.key).hasMatch() ? issue.keyNumber() : 0);
+    }
+    int last = 0;
+    for (const int number : numbers)
+    {
+        if (BugShareIssue::isCountedNumber(number, static_cast<int>(numbers.size()))) last = qMax(last, number);
+    }
+    return last;
 }

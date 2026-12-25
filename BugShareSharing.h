@@ -26,4 +26,6 @@ namespace BugShareSharing
 
     // Issues of one project, without the deleted ones and without changes their author was not allowed to make
     QList<BugShareIssue> issues(const rsbugshare::BugShareProject& project, const std::vector<rsbugshare::BugShareBug>& bugs);
+    // Highest number in the keys of a project, with those of the deleted issues
+    int lastNumber(const rsbugshare::BugShareProject& project, const std::vector<rsbugshare::BugShareBug>& bugs);
 }

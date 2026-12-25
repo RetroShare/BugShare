@@ -59,6 +59,7 @@ namespace rsbugshare
         // Not sent to others
         bool own = false;
         bool subscribed = false;
+        int lastNumber = 0; // Highest number in the keys of the issues, with the deleted ones
     };
 
     // A new bug, or a later change of a bug. A change only has the fields that are different.

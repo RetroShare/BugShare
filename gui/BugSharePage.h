@@ -30,6 +30,7 @@ class QToolButton;
 class QVBoxLayout;
 class BugShareBoard;
 class BugShareExchange;
+class BugShareIssueDialog;
 class BugShareIssuePanel;
 class BugShareNavigationItem;
 class BugShareNavigationLabel;
@@ -54,6 +55,7 @@ private slots:
     void editProject();
     void closeProject();
     void newIssue();
+    void showFileProblems();
     bool saveIssue();
     void deleteIssue();
     void closeIssue();
@@ -72,6 +74,8 @@ private:
     QWidget* createContent();
     void createTable();
     void createColumnMenu();
+    void restoreColumnWidths();
+    void saveColumnWidth(int column, int oldWidth, int width);
     void restoreColumnOrder();
     void saveColumnOrder();
     void saveSorting(int column, Qt::SortOrder order);
@@ -95,6 +99,8 @@ private:
     void openIssue(const QString& key);
     bool changeIssue(const BugShareIssue& before, const BugShareIssue& after);
     bool leaveIssue();
+    void createIssue(BugShareIssueDialog& dialog);
+    void keepDeletedIssue(const BugShareIssue& edited);
     void selectRow(const QString& key);
     void fillTable(const QList<BugShareIssue>& issues);
     QString activeProjectKey() const;

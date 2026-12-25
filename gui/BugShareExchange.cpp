@@ -97,8 +97,9 @@ void BugShareExchange::load()
         }
         QList<BugShareProject> projects;
         QList<BugShareIssue> issues;
-        for (const BugShareProject& project : result->projects)
+        for (BugShareProject& project : result->projects)
         {
+            project.lastNumber = BugShareSharing::lastNumber(project, result->bugs);
             projects.append(project);
             issues.append(BugShareSharing::issues(project, result->bugs));
         }

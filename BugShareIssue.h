@@ -47,6 +47,11 @@ struct BugShareIssue
 
     bool isEpic() const;
 
+    // Number in the key, or 0 if it has none. A key with an addition, such as BUG-5-a1b2c3, has the number 5.
+    int keyNumber() const;
+    // Numbers far above the number of issues were not given by counting, and must not make the following keys as high
+    static bool isCountedNumber(int number, int issueCount);
+
     // Returns current with the fields that differ between before and after set as in after
     static BugShareIssue merged(const BugShareIssue& current, const BugShareIssue& before, const BugShareIssue& after);
 

@@ -12,7 +12,8 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Choose the issue type: Bug, Feature, Task or Epic, each with a colored icon.
 - Track bug summary, description, status, priority, severity, reporter, assignee, and labels.
 - See the priority as an arrow icon and the status as a colored tag in the Issues list.
-- Sort the Issues list with a click on a column. Drag a column to move it. The last sorting and the order of the columns are used again after a restart.
+- Sort the Issues list with a click on a column. Drag a column to move it. The last sorting and the order of the columns are used again after a restart, and so are the widths of the columns.
+- A damaged file in the RetroShare profile is kept under another name instead of being overwritten, and the key of a deleted issue is not used again.
 - Change the color of every status with *Status colors* in the *Columns* menu.
 - Choose optional columns for the Issues list: Reporter, Created date, Updated date and Due date.
 - Show labels as colored tags. Every label gets a color, which the user can change.
@@ -40,6 +41,7 @@ A project is a GXS group. An issue is a message in that group, and every later c
 
 ```text
 BugSharePlugin.*             RetroShare plugin entry point
+BugShareFile.*               JSON files in the RetroShare profile, damaged files are kept
 BugShareIssue.*              Local bug data model
 BugShareSharing.*            Conversion between issues and GXS messages, and the rights
 BugShareStore.*              Local issue persistence

@@ -11,6 +11,7 @@
 #pragma once
 
 #include "BugShareIssue.h"
+#include <QHash>
 #include <QList>
 
 // Issues of all projects. Issues that are not published are saved in the RetroShare profile,
@@ -29,8 +30,8 @@ public:
     bool update(const BugShareIssue& issue, QString* error = nullptr);
     bool remove(const QString& key, QString* error = nullptr);
 
-    // Issues of any project
-    void setPublishedIssues(const QList<BugShareIssue>& issues);
+    // Issues of any project, and the highest number used in every shared project, by project ID
+    void setPublishedIssues(const QList<BugShareIssue>& issues, const QHash<QString, int>& lastNumbers);
     // Issues of shared projects that still have to be published, epics first
     QList<BugShareIssue> unpublishedIssues() const;
     QString publishedId(const QString& projectId, const QString& key) const;
@@ -42,9 +43,13 @@ private:
     bool isInProject(const BugShareIssue& issue) const;
     int indexOf(const QString& projectId, const QString& projectKey, const QString& key) const;
     QString nextKey(const QString& projectId, const QString& projectKey) const;
+    bool keepNumber(const BugShareIssue& issue, QString* error);
     void load();
     bool save(QString* error = nullptr) const;
+    bool saveDeletedNumbers(QString* error = nullptr) const;
     QList<BugShareIssue> mIssues;
+    QHash<QString, int> mDeletedNumbers;   // Highest number of the deleted issues that were not published, by project ID, or by key if the project is not shared
+    QHash<QString, int> mPublishedNumbers; // Highest number of the published issues, with the deleted ones, by project ID
     QString mProjectId;
     QString mProjectKey;
 };

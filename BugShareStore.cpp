@@ -9,16 +9,16 @@
  * (at your option) any later version.                                         *
  *******************************************************************************/
 #include "BugShareStore.h"
+#include "BugShareFile.h"
 #include <QDateTime>
-#include <QFile>
-#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QObject>
-#include <retroshare/rsinit.h>
 
 namespace
 {
+    const char* const ISSUES_FILE = "bugshare_issues.json";
+    const char* const DELETED_FILE = "bugshare_deleted.json";
     const int MAX_SHARED_SIZE = 150000; // Bytes. GXS refuses messages above 256 KB.
 
     bool isValid(const BugShareIssue& issue, QString* error)
@@ -89,20 +89,12 @@ bool BugShareStore::findId(const QString& id, BugShareIssue& issue) const
 
 QString BugShareStore::nextKey(const QString& projectId, const QString& projectKey) const
 {
-    const QString prefix = projectKey + "-";
-    int number = 0;
+    int number = qMax(mDeletedNumbers.value(projectId.isEmpty() ? projectKey : projectId), mPublishedNumbers.value(projectId));
     for (const BugShareIssue& issue : mIssues)
     {
-        if (issue.projectId != projectId || !issue.key.startsWith(prefix)) continue;
-        // A key with an addition, such as BUG-5-a1b2c3, counts as BUG-5
-        bool ok = false;
-        const int value = issue.key.mid(prefix.size()).section('-', 0, 0).toInt(&ok);
-        if (ok && value > number)
-        {
-            number = value;
-        }
+        if (issue.projectId == projectId && issue.projectKey == projectKey) number = qMax(number, issue.keyNumber());
     }
-    return prefix + QString::number(number + 1);
+    return projectKey + "-" + QString::number(number + 1);
 }
 
 bool BugShareStore::add(BugShareIssue issue, QString* error)
@@ -145,9 +137,9 @@ bool BugShareStore::remove(const QString& key, QString* error)
         if (error) *error = QObject::tr("The selected issue no longer exists.");
         return false;
     }
+    if (!keepNumber(mIssues[index], error)) return false;
     const QList<BugShareIssue> previous = mIssues;
     mIssues.removeAt(index);
-    // The key can be used again, so issues of a deleted epic must not keep it
     for (BugShareIssue& issue : mIssues)
     {
         if (isInProject(issue) && issue.epicKey == key) issue.epicKey.clear();
@@ -157,8 +149,28 @@ bool BugShareStore::remove(const QString& key, QString* error)
     return false;
 }
 
-void BugShareStore::setPublishedIssues(const QList<BugShareIssue>& issues)
+// Remembers the number of an issue that is deleted, because a new issue must not get the same key
+bool BugShareStore::keepNumber(const BugShareIssue& issue, QString* error)
 {
+    const int number = issue.keyNumber();
+    if (!issue.id.isEmpty())
+    {
+        // GXS keeps the messages of a deleted issue, so this is only needed until they are loaded again
+        if (BugShareIssue::isCountedNumber(number, all().size())) mPublishedNumbers[issue.projectId] = qMax(number, mPublishedNumbers.value(issue.projectId));
+        return true;
+    }
+    const QString project = issue.projectId.isEmpty() ? issue.projectKey : issue.projectId;
+    if (number <= mDeletedNumbers.value(project)) return true;
+    const QHash<QString, int> previous = mDeletedNumbers;
+    mDeletedNumbers[project] = number;
+    if (saveDeletedNumbers(error)) return true;
+    mDeletedNumbers = previous;
+    return false;
+}
+
+void BugShareStore::setPublishedIssues(const QList<BugShareIssue>& issues, const QHash<QString, int>& lastNumbers)
+{
+    mPublishedNumbers = lastNumbers;
     QList<BugShareIssue> unpublished;
     for (const BugShareIssue& issue : mIssues)
     {
@@ -224,18 +236,22 @@ bool BugShareStore::shareProject(const QString& projectKey, const QString& proje
     {
         if (issue.projectId.isEmpty() && issue.projectKey == projectKey) issue.projectId = projectId;
     }
+    if (mDeletedNumbers.contains(projectKey))
+    {
+        mDeletedNumbers.insert(projectId, mDeletedNumbers.take(projectKey));
+        if (!saveDeletedNumbers(error)) return false;
+    }
     return save(error);
 }
 
 void BugShareStore::load()
 {
-    QFile file(QString::fromStdString(RsAccounts::AccountDirectory() + "/bugshare_issues.json"));
-    if (!file.open(QIODevice::ReadOnly)) return;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-    for (const QJsonValue& value : document.array())
+    for (const QJsonValue& value : BugShareFile::load(ISSUES_FILE).array())
     {
         mIssues.append(BugShareIssue::fromJson(value.toObject()));
     }
+    const QJsonObject numbers = BugShareFile::load(DELETED_FILE).object();
+    for (auto it = numbers.begin(); it != numbers.end(); ++it) mDeletedNumbers.insert(it.key(), it.value().toInt());
 }
 
 bool BugShareStore::save(QString* error) const
@@ -245,12 +261,12 @@ bool BugShareStore::save(QString* error) const
     {
         if (issue.id.isEmpty()) array.append(issue.toJson());
     }
-    const QString path = QString::fromStdString(RsAccounts::AccountDirectory() + "/bugshare_issues.json");
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(array).toJson(QJsonDocument::Indented)) < 0 || !file.commit())
-    {
-        if (error) *error = QObject::tr("Could not save BugShare data to the RetroShare profile.");
-        return false;
-    }
-    return true;
+    return BugShareFile::save(ISSUES_FILE, QJsonDocument(array), error);
+}
+
+bool BugShareStore::saveDeletedNumbers(QString* error) const
+{
+    QJsonObject numbers;
+    for (auto it = mDeletedNumbers.begin(); it != mDeletedNumbers.end(); ++it) numbers[it.key()] = it.value();
+    return BugShareFile::save(DELETED_FILE, QJsonDocument(numbers), error);
 }

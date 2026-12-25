@@ -33,6 +33,12 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<
         }
         RsGxsId reporter;
         mUi->reporterChooser->getChosenId(reporter);
+        // Nobody would receive an issue without a reporter
+        if (reporter.isNull())
+        {
+            QMessageBox::warning(this, tr("Create issue"), tr("Choose a reporter. If the list is empty, create an identity in RetroShare first."));
+            return;
+        }
         if (!allowedReporters.empty() && !allowedReporters.count(reporter))
         {
             QMessageBox::warning(this, tr("Create issue"), tr("The reporter is not a member of the circle of this project, so nobody would receive the issue. Choose another reporter."));
@@ -41,6 +47,25 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<
         accept();
     });
 }
+void BugShareIssueDialog::setIssue(const BugShareIssue& issue)
+{
+    const auto select = [](QComboBox* combo, const QString& value)
+    {
+        const int index = combo->findData(value);
+        if (index >= 0) combo->setCurrentIndex(index);
+    };
+    mUi->summaryEdit->setText(issue.summary);
+    mUi->descriptionEdit->setPlainText(issue.description);
+    select(mUi->typeCombo, issue.type);
+    select(mUi->priorityCombo, issue.priority);
+    select(mUi->severityCombo, issue.severity);
+    mUi->epicChooser->setEpicKey(issue.epicKey);
+    mUi->startChooser->setDate(issue.startDate);
+    mUi->dueChooser->setDate(issue.dueDate);
+    mUi->labelsChooser->setLabels(issue.labels);
+    mUi->assigneeChooser->setAssignee(issue.assigneeId, issue.assigneeName());
+}
+
 BugShareIssue BugShareIssueDialog::issue() const
 {
     BugShareIssue result;

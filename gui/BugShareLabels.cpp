@@ -7,23 +7,17 @@
  * version.                                                                     *
  *******************************************************************************/
 #include "BugShareLabels.h"
+#include "BugShareFile.h"
 #include <QApplication>
-#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
-#include <QSaveFile>
-#include <retroshare/rsinit.h>
 
 namespace
 {
     const int TAG_PADDING = 6;
     const int TAG_SPACING = 4;
-
-    QString labelsPath()
-    {
-        return QString::fromStdString(RsAccounts::AccountDirectory() + "/bugshare_labels.json");
-    }
+    const char* const COLORS_FILE = "bugshare_labels.json";
 
     int textWidth(const QFontMetrics& metrics, const QString& text)
     {
@@ -171,9 +165,7 @@ void BugShareLabels::paint(QPainter* painter, const QRect& rect, const QStringLi
 
 void BugShareLabels::load()
 {
-    QFile file(labelsPath());
-    if (!file.open(QIODevice::ReadOnly)) return;
-    const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonObject object = BugShareFile::load(COLORS_FILE).object();
     for (auto it = object.begin(); it != object.end(); ++it)
     {
         const QColor color(it.value().toString());
@@ -185,13 +177,7 @@ bool BugShareLabels::save(QString* error) const
 {
     QJsonObject object;
     for (auto it = mColors.begin(); it != mColors.end(); ++it) object[it.key()] = it.value().name();
-    QSaveFile file(labelsPath());
-    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(object).toJson(QJsonDocument::Indented)) < 0 || !file.commit())
-    {
-        if (error) *error = tr("Could not save BugShare data to the RetroShare profile.");
-        return false;
-    }
-    return true;
+    return BugShareFile::save(COLORS_FILE, QJsonDocument(object), error);
 }
 
 void BugShareLabelDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const

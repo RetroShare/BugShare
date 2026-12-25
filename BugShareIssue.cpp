@@ -83,6 +83,17 @@ QString BugShareIssue::typeIconPath(const QString& type)
     return ":/bugshare/gui/images/type-" + type.toLower() + ".png";
 }
 
+int BugShareIssue::keyNumber() const
+{
+    const QString prefix = projectKey + "-";
+    return key.startsWith(prefix) ? qMax(0, key.mid(prefix.size()).section('-', 0, 0).toInt()) : 0;
+}
+
+bool BugShareIssue::isCountedNumber(int number, int issueCount)
+{
+    return number <= issueCount + 1000;
+}
+
 bool BugShareIssue::isEpic() const
 {
     return type == "Epic";
