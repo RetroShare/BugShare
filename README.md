@@ -81,6 +81,10 @@ gui/images/                  Plugin logo, button icons and license information
 
 BugShare is built as part of the RetroShare plugin build. The qmake project is `BugShare.pro` and requires the RetroShare GUI and libretroshare include trees. From a configured RetroShare build environment, regenerate the Makefile with qmake and build the plugin using the normal RetroShare build command.
 
+The CMake project is `CMakeLists.txt`. It can be added to the RetroShare CMake build with `add_subdirectory(BugShare)` in `plugins/CMakeLists.txt`, or built on its own. On Windows a build on its own needs `-DRS_BUILD_DIR=<RetroShare's CMake build directory>`.
+
+A new source file must be added to both `BugShare.pro` and `CMakeLists.txt`, one file per line.
+
 ## License
 
 BugShare source code is distributed under the GNU Affero General Public License, version 3 or later, consistent with RetroShare's plugin sources.
