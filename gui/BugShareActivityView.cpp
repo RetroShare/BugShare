@@ -13,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -21,14 +22,26 @@
 #include <QTabBar>
 #include <QTextEdit>
 #include <QTextOption>
+#include <QToolButton>
 #include <QWheelEvent>
 #include <QtMath>
 #include <gui/gxs/GxsIdChooser.h>
+#include <retroshare/rsidentity.h>
 
 namespace
 {
     const int ROWS = 30; // Shown at first and added with every click on "Show older"
     const int AVATAR_SIZE = 22;
+
+    QString displayTime(const QString& time, QLocale::FormatType format)
+    {
+        return QLocale().toString(QDateTime::fromString(time, Qt::ISODate).toLocalTime(), format);
+    }
+
+    bool isOwn(const QString& id)
+    {
+        return rsIdentity && !id.isEmpty() && rsIdentity->isOwnId(RsGxsId(id.toStdString()));
+    }
 
     // Text that can be selected and copied, as high as its content. Unlike a label it also wraps long words such as links.
     class TextView : public QTextEdit
@@ -82,10 +95,14 @@ BugShareActivityView::BugShareActivityView(QWidget* parent) : QWidget(parent), m
     mAuthor->setToolTip(tr("Identity that writes the comment"));
     mAuthor->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     mAuthor->setMinimumContentsLength(8);
-    mSend = new QPushButton(tr("Add comment"), mEditor);
-    mSend->setEnabled(false);
+    mEditing = new QLabel(mEditor);
+    mEditing->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    mCancel = new QPushButton(tr("Cancel"), mEditor);
+    mSend = new QPushButton(mEditor);
     QHBoxLayout* sendLayout = new QHBoxLayout;
     sendLayout->addWidget(mAuthor, 1);
+    sendLayout->addWidget(mEditing, 1);
+    sendLayout->addWidget(mCancel);
     sendLayout->addWidget(mSend);
     editorLayout->addWidget(mComment);
     editorLayout->addLayout(sendLayout);
@@ -113,9 +130,11 @@ BugShareActivityView::BugShareActivityView(QWidget* parent) : QWidget(parent), m
         mLimit = ROWS;
         showActivities();
     });
-    connect(mComment, &QPlainTextEdit::textChanged, this, [this]() { mSend->setEnabled(!comment().isEmpty()); });
+    connect(mComment, &QPlainTextEdit::textChanged, this, &BugShareActivityView::updateSend);
+    connect(mCancel, &QPushButton::clicked, this, &BugShareActivityView::stopEditing);
     connect(mSend, &QPushButton::clicked, this, &BugShareActivityView::commentRequested);
     connect(BugShareAvatars::instance(), &BugShareAvatars::loaded, this, &BugShareActivityView::updateIdentity);
+    showEditor();
 }
 
 QString BugShareActivityView::issueName(const BugShareIssue& issue)
@@ -131,8 +150,10 @@ void BugShareActivityView::setIssue(const BugShareIssue& issue, const RsGxsId& p
     mAuthorsLoaded = true;
     if (!same)
     {
-        if (!mIssue.key.isEmpty()) mDrafts.insert(issueName(mIssue), mComment->toPlainText());
-        mComment->setPlainText(mDrafts.take(issueName(issue)));
+        mDraft.text = mComment->toPlainText();
+        if (!mIssue.key.isEmpty()) mDrafts.insert(issueName(mIssue), mDraft);
+        mDraft = mDrafts.take(issueName(issue));
+        showEditor();
         mLimit = ROWS;
         mListArea->verticalScrollBar()->setValue(0);
     }
@@ -162,6 +183,59 @@ RsGxsId BugShareActivityView::author() const
     return id;
 }
 
+bool BugShareActivityView::isEditing() const
+{
+    return mDraft.editing;
+}
+
+BugShareActivity BugShareActivityView::editedComment() const
+{
+    return mDraft.edited;
+}
+
+void BugShareActivityView::startEditing(const BugShareActivity& comment)
+{
+    if (!mDraft.editing) mDraft.newComment = mComment->toPlainText();
+    mDraft.editing = true;
+    mDraft.edited = comment;
+    mDraft.text = comment.comment;
+    showEditor();
+    mComment->setFocus();
+    mComment->moveCursor(QTextCursor::End);
+}
+
+void BugShareActivityView::stopEditing()
+{
+    if (!mDraft.editing) return;
+    const QString newComment = mDraft.newComment;
+    mDraft = Draft();
+    mDraft.text = newComment;
+    showEditor();
+}
+
+bool BugShareActivityView::hasUnsentText() const
+{
+    if (!mDraft.editing) return !comment().isEmpty();
+    return comment() != mDraft.edited.comment || !mDraft.newComment.trimmed().isEmpty();
+}
+
+void BugShareActivityView::updateSend()
+{
+    mSend->setEnabled(!comment().isEmpty() && !(mDraft.editing && comment() == mDraft.edited.comment));
+}
+
+// Fills the editor for a new comment or for the one that is edited
+void BugShareActivityView::showEditor()
+{
+    mAuthor->setVisible(!mDraft.editing);
+    mEditing->setVisible(mDraft.editing);
+    mCancel->setVisible(mDraft.editing);
+    mEditing->setText(mDraft.editing ? tr("Editing your comment of %1").arg(displayTime(mDraft.edited.time, QLocale::ShortFormat)) : QString());
+    mSend->setText(mDraft.editing ? tr("Save comment") : tr("Add comment"));
+    mComment->setPlainText(mDraft.text);
+    updateSend();
+}
+
 void BugShareActivityView::showActivities()
 {
     const bool comments = mTabs->currentIndex() == TabComments;
@@ -176,7 +250,11 @@ void BugShareActivityView::showActivities()
     mTabs->setTabText(TabComments, commentCount > 0 ? tr("Comments (%1)").arg(commentCount) : tr("Comments"));
 
     QJsonArray shown{mTabs->currentIndex(), mLimit, issueName(mIssue)};
-    for (const BugShareActivity& activity : activities) shown.append(activity.toJson());
+    for (const BugShareActivity& activity : activities)
+    {
+        shown.append(activity.toJson());
+        shown.append(activity.id); // A comment can be edited as soon as it has one
+    }
     if (shown == mShown) return;
     mShown = shown;
 
@@ -216,9 +294,13 @@ QWidget* BugShareActivityView::createRow(const BugShareActivity& activity)
     QFont font = name->font();
     font.setBold(true);
     name->setFont(font);
-    const QDateTime date = QDateTime::fromString(activity.time, Qt::ISODate).toLocalTime();
-    QLabel* time = new QLabel(QLocale().toString(date, QLocale::ShortFormat), row);
-    time->setToolTip(QLocale().toString(date, QLocale::LongFormat));
+    QLabel* time = new QLabel(displayTime(activity.time, QLocale::ShortFormat), row);
+    time->setToolTip(displayTime(activity.time, QLocale::LongFormat));
+    if (!activity.edited.isEmpty())
+    {
+        time->setText(tr("%1 (edited)").arg(time->text()));
+        time->setToolTip(time->toolTip() + "\n" + tr("Edited: %1").arg(displayTime(activity.edited, QLocale::LongFormat)));
+    }
     QPalette palette = time->palette();
     palette.setColor(QPalette::WindowText, BugShareColors::mix(palette, 60));
     time->setPalette(palette);
@@ -229,6 +311,21 @@ QWidget* BugShareActivityView::createRow(const BugShareActivity& activity)
     QHBoxLayout* header = new QHBoxLayout;
     header->addWidget(name, 1);
     header->addWidget(time);
+    // A comment that is still being sent has no ID that the edit could refer to
+    if (activity.isComment() && isOwn(activity.authorId) && (mIssue.id.isEmpty() || !activity.id.isEmpty()))
+    {
+        QToolButton* edit = new QToolButton(row);
+        edit->setText(tr("Edit"));
+        edit->setAutoRaise(true);
+        connect(edit, &QToolButton::clicked, this, [this, activity]()
+        {
+            const bool same = isEditing() && mDraft.edited.id == activity.id && mDraft.edited.time == activity.time;
+            const bool changed = isEditing() && comment() != mDraft.edited.comment;
+            if (same) mComment->setFocus();
+            else if (!changed || QMessageBox::question(this, tr("Edit comment"), tr("Discard your changes to the other comment?")) == QMessageBox::Yes) startEditing(activity);
+        });
+        header->addWidget(edit);
+    }
     QVBoxLayout* content = new QVBoxLayout;
     content->setSpacing(2);
     content->addLayout(header);

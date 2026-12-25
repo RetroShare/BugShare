@@ -812,6 +812,7 @@ void BugSharePage::collectNotices(const QList<BugShareIssue>& issues)
 {
     QSet<QString> existing;
     QList<BugShareNoticeBar::Notice> added;
+    bool edited = false;
     for (const BugShareIssue& issue : issues)
     {
         existing.insert(issue.id);
@@ -825,13 +826,27 @@ void BugSharePage::collectNotices(const QList<BugShareIssue>& issues)
         for (const BugShareActivity& activity : issue.activities)
         {
             if (activity.unread) add(activity);
+            else if (activity.editUnread)
+            {
+                BugShareActivity edit = activity;
+                edit.id = activity.editId;
+                edit.time = activity.edited;
+                add(edit);
+            }
+            // The comment can have been edited since its notice was added
+            for (BugShareNoticeBar::Notice& notice : mNotices)
+            {
+                if (!activity.isComment() || notice.activity.id != activity.id || notice.activity.comment == activity.comment) continue;
+                notice.activity.comment = activity.comment;
+                edited = true;
+            }
         }
     }
     std::stable_sort(added.begin(), added.end(), [](const BugShareNoticeBar::Notice& a, const BugShareNoticeBar::Notice& b) { return a.activity.time > b.activity.time; });
     const auto gone = [&existing](const BugShareNoticeBar::Notice& notice) { return !existing.contains(notice.issueId); };
     const int previous = mNotices.size();
     mNotices.erase(std::remove_if(mNotices.begin(), mNotices.end(), gone), mNotices.end());
-    if (added.isEmpty() && previous == mNotices.size()) return;
+    if (added.isEmpty() && !edited && previous == mNotices.size()) return;
     mNotices = added + mNotices;
     mNoticeBar->setNotices(mNotices);
 }
@@ -1241,6 +1256,27 @@ void BugSharePage::publishComment(const BugShareIssue& issue, const BugShareActi
     });
 }
 
+void BugSharePage::publishEditedComment(const BugShareIssue& issue, const BugShareActivity& previous, const BugShareActivity& comment, BugShareActivityView* view)
+{
+    rsbugshare::BugShareBug bug;
+    bug.projectId = RsGxsGroupId(issue.projectId.toStdString());
+    bug.bugId = RsGxsMessageId(issue.id.toStdString());
+    bug.authorId = toId(comment.authorId);
+    bug.fields = BugShareSharing::editedCommentFields(comment);
+    const QPointer<BugShareActivityView> writtenIn(view);
+    mExchange->publishBug(bug, [this, issue, previous, comment, writtenIn](const QString& id)
+    {
+        if (!id.isEmpty()) return;
+        // Give the text back if the issue is still open
+        if (writtenIn && writtenIn->issueId() == issue.id && !writtenIn->isEditing())
+        {
+            writtenIn->startEditing(previous);
+            writtenIn->setComment(comment.comment);
+        }
+        QMessageBox::warning(this, tr("BugShare"), tr("The edited comment on %1 could not be shared.").arg(issue.key));
+    });
+}
+
 // Everybody who receives the project can comment, also without the right to change the issue
 void BugSharePage::addComment(BugShareActivityView* view, const BugShareIssue& version)
 {
@@ -1248,34 +1284,57 @@ void BugSharePage::addComment(BugShareActivityView* view, const BugShareIssue& v
     if (view->comment().isEmpty() || !findCurrent(version, issue)) return;
     const int project = projectOf(issue);
     if (project < 0) return;
-    const RsGxsId author = view->author();
+    const bool editing = view->isEditing();
+    const BugShareActivity previous = view->editedComment();
+    const QString title = editing ? tr("Edit comment") : tr("Add comment");
+    const RsGxsId author = editing ? toId(previous.authorId) : view->author();
     const std::set<RsGxsId> allowed = allowedReporters(mProjects[project]);
     if (view->comment().size() > MAX_COMMENT_LENGTH)
     {
-        QMessageBox::warning(view, tr("Add comment"), tr("The comment is too long. It can have up to %1 characters.").arg(MAX_COMMENT_LENGTH));
+        QMessageBox::warning(view, title, tr("The comment is too long. It can have up to %1 characters.").arg(MAX_COMMENT_LENGTH));
         return;
     }
     if (author.isNull())
     {
-        QMessageBox::warning(view, tr("Add comment"), tr("Choose an identity for the comment. If the list is empty, create an identity in RetroShare first."));
+        QMessageBox::warning(view, title, tr("Choose an identity for the comment. If the list is empty, create an identity in RetroShare first."));
         return;
     }
     if (!allowed.empty() && !allowed.count(author))
     {
-        QMessageBox::warning(view, tr("Add comment"), tr("This identity is not a member of the circle of this project, so nobody would receive the comment. Choose another identity."));
+        QMessageBox::warning(view, title, tr("This identity is not a member of the circle of this project, so nobody would receive the comment. Choose another identity."));
         return;
     }
-    const BugShareActivity comment = newActivity(author, view->comment());
-    issue.activities.append(comment);
+    BugShareActivity comment = newActivity(author, view->comment());
+    if (editing)
+    {
+        // The issue can have been published since the editing started, and the comment has an ID only then
+        const auto isPrevious = [&previous](const BugShareActivity& activity)
+        {
+            if (!previous.id.isEmpty()) return activity.id == previous.id;
+            return activity.authorId == previous.authorId && activity.time == previous.time && activity.comment == previous.comment;
+        };
+        const auto it = std::find_if(issue.activities.begin(), issue.activities.end(), isPrevious);
+        if (it == issue.activities.end() || firstOwnId({author}).isNull() || (!issue.id.isEmpty() && it->id.isEmpty()))
+        {
+            QMessageBox::warning(view, title, tr("This comment cannot be changed at the moment. Try again later."));
+            return;
+        }
+        it->edited = comment.time;
+        it->comment = comment.comment;
+        ++it->edits;
+        comment = *it;
+    }
+    else issue.activities.append(comment);
     QString error;
     if (!mStore.update(issue, &error))
     {
         QMessageBox::warning(view, tr("BugShare"), error);
         return;
     }
-    view->setComment(QString());
+    if (editing) view->stopEditing(); else view->setComment(QString());
     view->setIssue(issue, RsGxsId());
-    if (!issue.id.isEmpty()) publishComment(issue, comment, view);
+    if (!issue.id.isEmpty() && editing) publishEditedComment(issue, previous, comment, view);
+    else if (!issue.id.isEmpty()) publishComment(issue, comment, view);
     showChange();
 }
 

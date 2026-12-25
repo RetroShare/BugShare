@@ -27,6 +27,10 @@ namespace
     const char* const FIELD_DELETED = "deleted";
     const char* const CHANGEABLE_FIELDS[] = {"summary", "description", "type", "status", "priority", "severity", "assignee", "assigneeId", "labels", "startDate", "dueDate"};
     const char* const FIELD_COMMENT = "comment";
+    // An edit does not use the fields "comment" and "revision", so versions without this feature ignore it
+    const char* const FIELD_EDITED_ID = "editedCommentId";
+    const char* const FIELD_EDITED_TEXT = "editedComment";
+    const char* const FIELD_EDIT_NUMBER = "editNumber";
     const int MAX_REVISION = 1000000000;
 
     QString field(const BugShareBug& bug, const char* name)
@@ -65,6 +69,11 @@ namespace
         activity.time = isoTime(bug.time);
         activity.unread = bug.unread;
         return activity;
+    }
+
+    int editNumber(const BugShareBug& bug)
+    {
+        return qBound(0, field(bug, FIELD_EDIT_NUMBER).toInt(), MAX_REVISION);
     }
 
     // The issue with the message ID of its epic instead of the key, which is not known before all issues are read
@@ -128,6 +137,11 @@ std::map<std::string, std::string> BugShareSharing::commentFields(const BugShare
     return {{FIELD_COMMENT, comment.comment.toStdString()}, {FIELD_CREATED, comment.time.toStdString()}};
 }
 
+std::map<std::string, std::string> BugShareSharing::editedCommentFields(const BugShareActivity& comment)
+{
+    return {{FIELD_EDITED_ID, comment.id.toStdString()}, {FIELD_EDITED_TEXT, comment.comment.toStdString()}, {FIELD_EDIT_NUMBER, std::to_string(qMin(comment.edits, MAX_REVISION))}};
+}
+
 QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, const std::vector<BugShareBug>& bugs)
 {
     std::vector<const BugShareBug*> roots;
@@ -155,10 +169,16 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
         bool unread = root->unread;
         bool deleted = false;
         QList<BugShareActivity> activities;
+        std::vector<const BugShareBug*> commentEdits;
         std::vector<const BugShareBug*>& issueChanges = changes[root->messageId];
         std::sort(issueChanges.begin(), issueChanges.end(), isEarlier);
         for (const BugShareBug* change : issueChanges)
         {
+            if (change->fields.count(FIELD_EDITED_ID))
+            {
+                commentEdits.push_back(change);
+                continue;
+            }
             if (change->fields.count(FIELD_COMMENT))
             {
                 BugShareActivity activity = toActivity(*change);
@@ -183,6 +203,24 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
             unread = unread || change->unread;
         }
         if (deleted) continue;
+
+        // The last edit counts. They are read after all comments, because the clocks of two computers can differ.
+        std::stable_sort(commentEdits.begin(), commentEdits.end(), [](const BugShareBug* a, const BugShareBug* b) { return editNumber(*a) < editNumber(*b); });
+        for (const BugShareBug* edit : commentEdits)
+        {
+            const QString commentId = field(*edit, FIELD_EDITED_ID);
+            const QString authorId = QString::fromStdString(edit->authorId.toStdString());
+            const QString text = field(*edit, FIELD_EDITED_TEXT).trimmed();
+            const auto comment = std::find_if(activities.begin(), activities.end(), [&commentId](const BugShareActivity& activity) { return activity.isComment() && activity.id == commentId; });
+            if (comment == activities.end() || comment->authorId != authorId || text.isEmpty()) continue;
+            comment->comment = text;
+            comment->edited = isoTime(edit->time);
+            comment->editId = QString::fromStdString(edit->messageId.toStdString());
+            comment->edits = editNumber(*edit);
+            comment->editUnread = edit->unread;
+            updated = qMax(updated, edit->time);
+            unread = unread || edit->unread;
+        }
 
         BugShareIssue issue = BugShareIssue::fromJson(object);
         issue.id = QString::fromStdString(root->messageId.toStdString());

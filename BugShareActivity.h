@@ -31,8 +31,12 @@ struct BugShareActivity
     QString author;   // Nickname at that time, if it is known
     QString time;
     QString comment;
+    QString edited;   // Time of the last edit of the comment, empty if it is unchanged
+    QString editId;   // GXS message of that edit
+    int edits = 0;
     QList<Change> changes;
     bool unread = false;
+    bool editUnread = false;
 
     bool isComment() const;
     QString authorName() const;

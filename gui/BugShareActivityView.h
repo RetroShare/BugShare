@@ -13,13 +13,14 @@
 #include <retroshare/rsids.h>
 #include "BugShareIssue.h"
 class GxsIdChooser;
+class QLabel;
 class QPlainTextEdit;
 class QPushButton;
 class QScrollArea;
 class QTabBar;
 class QVBoxLayout;
 
-// Shows the comments and the history of the open issue below the list of issues, and lets the user write a comment
+// Shows the comments and the history of the open issue below the list of issues, and lets the user write a comment or edit the own ones
 class BugShareActivityView : public QWidget
 {
     Q_OBJECT
@@ -32,24 +33,44 @@ public:
     QString comment() const;
     void setComment(const QString& text);
     RsGxsId author() const;
+    // The comment that is edited instead of writing a new one. While it is edited, comment() is its new text.
+    bool isEditing() const;
+    BugShareActivity editedComment() const;
+    void startEditing(const BugShareActivity& comment);
+    // Shows the new comment again that was not sent before
+    void stopEditing();
+    // Text that would be lost
+    bool hasUnsentText() const;
 signals:
     void commentRequested();
 private:
     enum Tab { TabComments, TabHistory };
+    struct Draft
+    {
+        QString text;
+        bool editing = false;
+        BugShareActivity edited;
+        QString newComment; // While another comment is edited
+    };
 
     static QString issueName(const BugShareIssue& issue);
+    void showEditor();
+    void updateSend();
     void showActivities();
     QWidget* createRow(const BugShareActivity& activity);
     void updateIdentity(const QString& id);
 
     BugShareIssue mIssue;
-    QHash<QString, QString> mDrafts; // Comments that are not sent, by issue
+    Draft mDraft; // Of the open issue, its text is in mComment
+    QHash<QString, Draft> mDrafts; // Comments that are not sent, by issue
     int mLimit;
     bool mAuthorsLoaded = false;
     QTabBar* mTabs;
     QWidget* mEditor;
     QPlainTextEdit* mComment;
     GxsIdChooser* mAuthor;
+    QLabel* mEditing;
+    QPushButton* mCancel;
     QPushButton* mSend;
     QScrollArea* mListArea;
     QWidget* mList;

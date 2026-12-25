@@ -84,8 +84,8 @@ bool BugShareIssueWindow::canClose()
             QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
         if (answer == QMessageBox::Save ? !mSave() : answer != QMessageBox::Discard) return false;
     }
-    if (mActivity->comment().isEmpty()) return true;
-    return QMessageBox::question(this, tr("Unsent comment"), tr("Close the window without adding your comment?")) == QMessageBox::Yes;
+    if (!mActivity->hasUnsentText()) return true;
+    return QMessageBox::question(this, tr("Unsent comment"), mActivity->isEditing() ? tr("Close the window without saving your comment?") : tr("Close the window without adding your comment?")) == QMessageBox::Yes;
 }
 
 void BugShareIssueWindow::closeEvent(QCloseEvent* event)

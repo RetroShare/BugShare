@@ -100,6 +100,7 @@ private:
     void publishChange(const BugShareIssue& before, const BugShareIssue& after);
     // view is the one the comment was written in
     void publishComment(const BugShareIssue& issue, const BugShareActivity& comment, BugShareActivityView* view = nullptr);
+    void publishEditedComment(const BugShareIssue& issue, const BugShareActivity& previous, const BugShareActivity& comment, BugShareActivityView* view);
     void publishFields(const BugShareIssue& issue, const RsGxsId& author, const std::map<std::string, std::string>& fields);
     RsGxsId reporterFor(const BugShareIssue& issue) const;
     RsGxsId editorFor(const BugShareIssue& issue, bool deletes = false) const;
@@ -115,6 +116,7 @@ private:
     // These work on an issue of any project. The parent is for the messages.
     bool changeIssue(const BugShareIssue& before, const BugShareIssue& after, QWidget* parent);
     void deleteIssue(const BugShareIssue& version, QWidget* parent);
+    // Adds the comment in the view, or saves the one that is edited there
     void addComment(BugShareActivityView* view, const BugShareIssue& version);
     void showChange();
     void openWindow(const BugShareIssue& version);

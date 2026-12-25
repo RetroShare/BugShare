@@ -69,7 +69,8 @@ QString BugShareActivity::authorName() const
 
 QStringList BugShareActivity::texts() const
 {
-    if (isComment()) return {tr("commented: %1").arg(quoted(comment))};
+    // Who has not read the comment yet does not need to know that it was edited
+    if (isComment()) return {(editUnread && !unread ? tr("edited a comment: %1") : tr("commented: %1")).arg(quoted(comment))};
     if (changes.isEmpty()) return {tr("created this issue")};
     QStringList result;
     for (const Change& change : changes)
@@ -142,6 +143,7 @@ QJsonObject BugShareActivity::toJson() const
     }
     QJsonObject object{{"authorId", authorId}, {"author", author}, {"time", time}};
     if (isComment()) object["comment"] = comment; else object["changes"] = list;
+    if (!edited.isEmpty()) object["edited"] = edited;
     return object;
 }
 
@@ -152,6 +154,7 @@ BugShareActivity BugShareActivity::fromJson(const QJsonObject& object)
     activity.author = object["author"].toString();
     activity.time = object["time"].toString();
     activity.comment = object["comment"].toString();
+    activity.edited = object["edited"].toString();
     for (const QJsonValue& value : object["changes"].toArray())
     {
         const QJsonObject change = value.toObject();

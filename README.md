@@ -22,7 +22,7 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Give issues a start and a due date and add them to an epic.
 - Plan on the Timeline in weeks, months or quarters. Drag a bar to change its dates, and see the progress of every epic.
 - Open an issue in a window of its own with a right click in the Issues list.
-- Comment on the open issue below the list, in an area with a movable border, and see in its History who changed what and when.
+- Comment on the open issue below the list, in an area with a movable border, and see in its History who changed what and when. Your own comments can be edited later, and everybody sees that they were edited.
 - Read in a bar at the bottom who commented on, assigned or changed an issue since the last visit. A click on the key opens the issue.
 - Navigate between project Board, Timeline, and Issues views.
 - Filter issues by text and persist local test data in the RetroShare profile.
@@ -39,6 +39,7 @@ A project is a GXS group. An issue is a message in that group, and every later c
 - Projects of friends appear under *Other projects*. Subscribe to one to receive its issues.
 - Every subscriber can report issues. The project owner, the reporter and the assignee can change an issue. Only the project owner and the reporter can delete it.
 - Every subscriber can comment. Comments written before a project is shared are shared with it, but the earlier history of its issues stays behind.
+- Only the author can edit a comment. An edit is sent as another message, so the earlier text stays in the network. For the same reason a comment cannot be deleted.
 - Issues, comments and changes are signed with the GXS identity of their author. Changes from anybody without the right to make them are ignored.
 
 ## Project layout
