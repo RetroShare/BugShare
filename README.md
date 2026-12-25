@@ -69,6 +69,7 @@ gui/BugShareNavigation.*     Rows, headings and project tiles of the left naviga
 gui/BugShareNoticeBar.*      Bar that says who changed what
 gui/BugSharePopup.*          Placement of the chooser popups
 gui/BugShareProjectDialog.*  Create/edit-project dialog and form
+gui/BugShareSettings.h       Settings file of BugShare in the RetroShare profile
 gui/BugShareStatusColorsDialog.* Setting for the status colors
 gui/BugShareTimeline.*       Timeline with a bar per issue
 gui/BugShareUserNotify.*     Number of unread issues on the BugShare button of RetroShare

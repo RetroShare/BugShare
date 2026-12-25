@@ -78,6 +78,7 @@ set(BUGSHARE_HEADERS
     gui/BugShareNoticeBar.h
     gui/BugSharePopup.h
     gui/BugShareProjectDialog.h
+    gui/BugShareSettings.h
     gui/BugShareStatusColorsDialog.h
     gui/BugShareTimeline.h
     gui/BugShareUserNotify.h

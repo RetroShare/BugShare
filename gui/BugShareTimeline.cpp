@@ -9,6 +9,7 @@
 #include "BugShareTimeline.h"
 #include "BugShareColors.h"
 #include "BugShareLabels.h"
+#include "BugShareSettings.h"
 #include <QAbstractScrollArea>
 #include <QButtonGroup>
 #include <QHBoxLayout>
@@ -20,7 +21,6 @@
 #include <QPainter>
 #include <QScrollBar>
 #include <QSet>
-#include <QSettings>
 #include <QToolButton>
 #include <QToolTip>
 #include <QVBoxLayout>
@@ -113,7 +113,7 @@ class BugShareTimeline::View : public QAbstractScrollArea
 public:
     explicit View(BugShareTimeline* timeline) : QAbstractScrollArea(timeline), mTimeline(timeline)
     {
-        const int scale = QSettings().value(SCALE_SETTING, Months).toInt();
+        const int scale = BugShareSettings::settings().value(SCALE_SETTING, Months).toInt();
         if (scale >= Weeks && scale <= Quarters) mScale = static_cast<Scale>(scale);
         setFrameShape(QFrame::NoFrame);
         setFocusPolicy(Qt::StrongFocus);
@@ -130,7 +130,7 @@ public:
         const QDate date = dateAt(middle);
         cancelDrag();
         mScale = scale;
-        QSettings().setValue(SCALE_SETTING, scale);
+        BugShareSettings::settings().setValue(SCALE_SETTING, scale);
         updateRange();
         scrollTo(date, chartWidth() / 2);
     }

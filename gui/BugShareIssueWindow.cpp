@@ -9,12 +9,12 @@
 #include "BugShareIssueWindow.h"
 #include "BugShareActivityView.h"
 #include "BugShareIssuePanel.h"
+#include "BugShareSettings.h"
 #include <QCloseEvent>
 #include <QIcon>
 #include <QMessageBox>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QSettings>
 #include <QSplitter>
 #include <QVBoxLayout>
 
@@ -51,13 +51,13 @@ BugShareIssueWindow::BugShareIssueWindow(const std::function<bool()>& save) : QW
     splitter->setStretchFactor(0, 7);
     splitter->setStretchFactor(1, 3);
     splitter->setSizes({630, 270});
-    splitter->restoreState(QSettings().value(SPLITTER_SETTING).toByteArray());
-    connect(splitter, &QSplitter::splitterMoved, splitter, [splitter]() { QSettings().setValue(SPLITTER_SETTING, splitter->saveState()); });
+    splitter->restoreState(BugShareSettings::settings().value(SPLITTER_SETTING).toByteArray());
+    connect(splitter, &QSplitter::splitterMoved, splitter, [splitter]() { BugShareSettings::settings().setValue(SPLITTER_SETTING, splitter->saveState()); });
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->addWidget(splitter);
 
     resize(920, 680);
-    restoreGeometry(QSettings().value(GEOMETRY_SETTING).toByteArray());
+    restoreGeometry(BugShareSettings::settings().value(GEOMETRY_SETTING).toByteArray());
 }
 
 BugShareIssuePanel* BugShareIssueWindow::panel() const
@@ -95,7 +95,7 @@ void BugShareIssueWindow::closeEvent(QCloseEvent* event)
         event->ignore();
         return;
     }
-    QSettings().setValue(GEOMETRY_SETTING, saveGeometry());
+    BugShareSettings::settings().setValue(GEOMETRY_SETTING, saveGeometry());
     QWidget::closeEvent(event);
 }
 

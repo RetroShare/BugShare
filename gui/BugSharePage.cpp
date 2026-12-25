@@ -22,6 +22,7 @@
 #include "BugShareNavigation.h"
 #include "BugShareNoticeBar.h"
 #include "BugShareProjectDialog.h"
+#include "BugShareSettings.h"
 #include "BugShareSharing.h"
 #include "BugShareStatusColorsDialog.h"
 #include "BugShareTimeline.h"
@@ -49,7 +50,6 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QSettings>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -289,8 +289,8 @@ namespace
     // Restores the splitter from the settings and saves it whenever the user moves it
     void rememberSplitter(QSplitter* splitter, const QString& name)
     {
-        splitter->restoreState(QSettings().value(name).toByteArray());
-        QObject::connect(splitter, &QSplitter::splitterMoved, splitter, [splitter, name]() { QSettings().setValue(name, splitter->saveState()); });
+        splitter->restoreState(BugShareSettings::settings().value(name).toByteArray());
+        QObject::connect(splitter, &QSplitter::splitterMoved, splitter, [splitter, name]() { BugShareSettings::settings().setValue(name, splitter->saveState()); });
     }
 }
 
@@ -608,14 +608,14 @@ void BugSharePage::createTable()
 
     // The page sorts the issues itself, because the values of some columns are not in alphabetical order
     int sortColumn = ColumnKey;
-    const QString sortName = QSettings().value("bugshare/sortColumn").toString();
+    const QString sortName = BugShareSettings::settings().value("bugshare/sortColumn").toString();
     for (int column = 0; column < ColumnCount; ++column)
     {
         if (sortName == QLatin1String(COLUMN_NAMES[column])) sortColumn = column;
     }
     QHeaderView* header = mTable->horizontalHeader();
     header->setSectionsClickable(true);
-    header->setSortIndicator(sortColumn, QSettings().value("bugshare/sortDescending").toBool() ? Qt::DescendingOrder : Qt::AscendingOrder);
+    header->setSortIndicator(sortColumn, BugShareSettings::settings().value("bugshare/sortDescending").toBool() ? Qt::DescendingOrder : Qt::AscendingOrder);
     header->setSortIndicatorShown(true);
     connect(header, &QHeaderView::sortIndicatorChanged, this, &BugSharePage::saveSorting);
 
@@ -628,7 +628,7 @@ void BugSharePage::restoreColumnWidths()
 {
     for (int column = 0; column < ColumnCount; ++column)
     {
-        const int width = QSettings().value(columnWidthSetting(column)).toInt();
+        const int width = BugShareSettings::settings().value(columnWidthSetting(column)).toInt();
         if (width > 0) mTable->setColumnWidth(column, width);
     }
 }
@@ -642,7 +642,7 @@ void BugSharePage::saveColumnWidth(int column, int, int width)
     {
         if (!header->isSectionHidden(header->logicalIndex(position))) last = false;
     }
-    if (width > 0 && !last && column < ColumnCount) QSettings().setValue(columnWidthSetting(column), width);
+    if (width > 0 && !last && column < ColumnCount) BugShareSettings::settings().setValue(columnWidthSetting(column), width);
 }
 
 // Columns that the settings do not know stay behind the others
@@ -650,7 +650,7 @@ void BugSharePage::restoreColumnOrder()
 {
     QHeaderView* header = mTable->horizontalHeader();
     int position = 0;
-    for (const QString& name : QSettings().value("bugshare/columnOrder").toStringList())
+    for (const QString& name : BugShareSettings::settings().value("bugshare/columnOrder").toStringList())
     {
         for (int column = 0; column < ColumnCount; ++column)
         {
@@ -664,14 +664,14 @@ void BugSharePage::saveColumnOrder()
 {
     QStringList names;
     for (int position = 0; position < ColumnCount; ++position) names.append(QString::fromLatin1(COLUMN_NAMES[mTable->horizontalHeader()->logicalIndex(position)]));
-    QSettings().setValue("bugshare/columnOrder", names);
+    BugShareSettings::settings().setValue("bugshare/columnOrder", names);
 }
 
 void BugSharePage::saveSorting(int column, Qt::SortOrder order)
 {
     if (column < 0 || column >= ColumnCount) return;
-    QSettings().setValue("bugshare/sortColumn", QString::fromLatin1(COLUMN_NAMES[column]));
-    QSettings().setValue("bugshare/sortDescending", order == Qt::DescendingOrder);
+    BugShareSettings::settings().setValue("bugshare/sortColumn", QString::fromLatin1(COLUMN_NAMES[column]));
+    BugShareSettings::settings().setValue("bugshare/sortDescending", order == Qt::DescendingOrder);
     refresh();
 }
 
@@ -685,14 +685,14 @@ void BugSharePage::createColumnMenu()
     {
         const int column = optional.column;
         const QString setting = QString::fromLatin1(optional.setting);
-        const bool shown = QSettings().value(setting, optional.shown).toBool();
+        const bool shown = BugShareSettings::settings().value(setting, optional.shown).toBool();
         mTable->setColumnHidden(column, !shown);
         QCheckBox* box = new QCheckBox(mTable->horizontalHeaderItem(column)->text(), boxes);
         box->setChecked(shown);
         connect(box, &QCheckBox::toggled, this, [this, column, setting](bool checked)
         {
             mTable->setColumnHidden(column, !checked);
-            QSettings().setValue(setting, checked);
+            BugShareSettings::settings().setValue(setting, checked);
             // A hidden column can not show that the list is sorted by it
             QHeaderView* header = mTable->horizontalHeader();
             if (!checked && header->sortIndicatorSection() == column) header->setSortIndicator(ColumnKey, Qt::AscendingOrder);

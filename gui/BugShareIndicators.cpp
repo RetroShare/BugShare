@@ -8,10 +8,10 @@
  *******************************************************************************/
 #include "BugShareIndicators.h"
 #include "BugShareIssue.h"
+#include "BugShareSettings.h"
 #include <QApplication>
 #include <QPainter>
 #include <QPainterPath>
-#include <QSettings>
 #include <cmath>
 
 namespace
@@ -126,7 +126,7 @@ QIcon BugShareIndicators::priorityIcon(const QString& priority)
 
 QColor BugShareIndicators::statusColor(const QString& status, const QPalette& palette)
 {
-    const QColor color(QSettings().value(statusSetting(status)).toString());
+    const QColor color(BugShareSettings::settings().value(statusSetting(status)).toString());
     return color.isValid() ? color : defaultStatusColor(status, palette);
 }
 
@@ -162,7 +162,7 @@ void BugShareIndicators::setStatusColor(const QString& status, const QColor& col
     {
         if (status == QLatin1String(colors.status)) isDefault = color == colors.background || color == colors.darkBackground;
     }
-    if (isDefault) QSettings().remove(statusSetting(status)); else QSettings().setValue(statusSetting(status), color.name());
+    if (isDefault) BugShareSettings::settings().remove(statusSetting(status)); else BugShareSettings::settings().setValue(statusSetting(status), color.name());
 }
 
 int BugShareIndicators::statusWidth(const QFont& font)
