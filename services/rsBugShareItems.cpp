@@ -16,10 +16,12 @@ namespace rsbugshare
 {
     namespace
     {
-        // The former owners are sent as an entry of the label colors. RetroShare cuts off unknown data at the end of a
-        // received project, so with a field of their own, older versions would pass on a project with a wrong signature.
-        // A label can not have a comma, and older versions skip the entry because it is no color.
+        // The former owners and the repository are sent as entries of the label colors. RetroShare cuts off unknown data at the end of a
+        // received project, so with fields of their own, older versions would pass on a project with a wrong signature.
+        // A label can not have a comma, and older versions skip the entries because they are no colors.
         const char* const FORMER_OWNERS = "former,owners";
+        const char* const REPOSITORY_ID = "retrogit,repository";
+        const char* const REPOSITORY_NAME = "retrogit,name";
 
         std::string joinIds(const std::set<RsGxsId>& ids)
         {
@@ -61,10 +63,14 @@ namespace rsbugshare
         RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_DESCR, project.description, "project.description");
         std::map<std::string, std::string> labelColors = project.labelColors;
         if (!project.formerOwnerIds.empty()) labelColors[FORMER_OWNERS] = joinIds(project.formerOwnerIds);
+        if (!project.repositoryId.empty()) labelColors[REPOSITORY_ID] = project.repositoryId;
+        if (!project.repositoryName.empty()) labelColors[REPOSITORY_NAME] = project.repositoryName;
         RsTypeSerializer::serial_process(job, context, labelColors, "project.labelColors");
         if (job != RsGenericSerializer::DESERIALIZE) return;
         project.formerOwnerIds = splitIds(labelColors[FORMER_OWNERS]);
-        labelColors.erase(FORMER_OWNERS);
+        project.repositoryId = labelColors[REPOSITORY_ID];
+        project.repositoryName = labelColors[REPOSITORY_NAME];
+        for (const char* name : {FORMER_OWNERS, REPOSITORY_ID, REPOSITORY_NAME}) labelColors.erase(name);
         project.labelColors = labelColors;
     }
 

@@ -31,6 +31,8 @@ set(BUGSHARE_SOURCES
     gui/BugShareAssigneeChooser.cpp
     gui/BugShareAvatars.cpp
     gui/BugShareBoard.cpp
+    gui/BugShareCodeView.cpp
+    gui/BugShareCommitGraph.cpp
     gui/BugShareDateChooser.cpp
     gui/BugShareEpicChooser.cpp
     gui/BugShareExchange.cpp
@@ -40,10 +42,12 @@ set(BUGSHARE_SOURCES
     gui/BugShareIssueWindow.cpp
     gui/BugShareLabelChooser.cpp
     gui/BugShareLabels.cpp
+    gui/BugShareLink.cpp
     gui/BugShareNavigation.cpp
     gui/BugShareNoticeBar.cpp
     gui/BugSharePopup.cpp
     gui/BugShareProjectDialog.cpp
+    gui/BugShareRepositories.cpp
     gui/BugShareStatusColorsDialog.cpp
     gui/BugShareTimeline.cpp
     gui/BugShareUserNotify.cpp
@@ -64,7 +68,9 @@ set(BUGSHARE_HEADERS
     gui/BugShareAssigneeChooser.h
     gui/BugShareAvatars.h
     gui/BugShareBoard.h
+    gui/BugShareCodeView.h
     gui/BugShareColors.h
+    gui/BugShareCommitGraph.h
     gui/BugShareDateChooser.h
     gui/BugShareEpicChooser.h
     gui/BugShareExchange.h
@@ -74,10 +80,12 @@ set(BUGSHARE_HEADERS
     gui/BugShareIssueWindow.h
     gui/BugShareLabelChooser.h
     gui/BugShareLabels.h
+    gui/BugShareLink.h
     gui/BugShareNavigation.h
     gui/BugShareNoticeBar.h
     gui/BugSharePopup.h
     gui/BugShareProjectDialog.h
+    gui/BugShareRepositories.h
     gui/BugShareSettings.h
     gui/BugShareStatusColorsDialog.h
     gui/BugShareTimeline.h

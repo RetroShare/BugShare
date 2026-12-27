@@ -4,11 +4,13 @@
     <file>gui/images/bugshare-logo.png</file>
     <file>gui/images/nav-back.png</file>
     <file>gui/images/nav-board.png</file>
+    <file>gui/images/nav-code.png</file>
     <file>gui/images/nav-issues.png</file>
     <file>gui/images/nav-timeline.png</file>
     <file>gui/images/nav-unsubscribe.png</file>
     <file>gui/images/project-create.png</file>
     <file>gui/images/project-edit.png</file>
+    <file>gui/images/retrogit.png</file>
     <file>gui/images/type-bug.png</file>
     <file>gui/images/type-epic.png</file>
     <file>gui/images/type-feature.png</file>

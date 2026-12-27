@@ -13,6 +13,7 @@
 #include <QHash>
 #include <QList>
 #include <QSet>
+#include <QVariantList>
 #include <map>
 #include <string>
 #include <QPointer>
@@ -32,13 +33,16 @@ class QToolButton;
 class QVBoxLayout;
 class BugShareActivityView;
 class BugShareBoard;
+class BugShareCodeView;
 class BugShareExchange;
 class BugShareIssueDialog;
 class BugShareIssuePanel;
 class BugShareIssueWindow;
+class BugShareLink;
 class BugShareNavigationItem;
 class BugShareNavigationLabel;
 class BugShareProjectTile;
+class BugShareRepositories;
 class BugShareTimeline;
 
 class BugSharePage : public MainPage
@@ -50,6 +54,9 @@ public:
     UserNotify* createUserNotify(QObject* parent) override;
     // Issues that are new or changed and not seen yet, in all projects
     int unreadCount() const;
+    // For other plugins, see BugShareLink
+    QVariantList issuesIn(const QString& repositoryId, const QString& text) const;
+    bool openIssueOf(const QString& repositoryId, const QString& key);
 signals:
     void unreadChanged();
 protected:
@@ -74,8 +81,9 @@ private slots:
     void showLoaded(const QList<rsbugshare::BugShareProject>& projects, const QList<BugShareIssue>& issues);
     void shareLabelColors();
     void unsubscribeProject();
+    void showRepositories();
 private:
-    enum View { ViewTimeline, ViewBoard, ViewIssues };
+    enum View { ViewTimeline, ViewBoard, ViewIssues, ViewCode };
 
     QWidget* createNavigation();
     QWidget* createContent();
@@ -109,6 +117,12 @@ private:
     RsGxsId authorFor(const BugShareIssue& issue) const;
     void collectNotices(const QList<BugShareIssue>& issues);
     void removeNotices(const QString& projectId, const QString& issueId = QString());
+    // Shows the commits that mention the issue
+    void showCommitsOf(const BugShareIssue& issue, BugShareActivityView* view);
+    void openCommit(const BugShareIssue& issue, const QString& hash);
+    void showCode(const QString& filter);
+    void showCodeButton();
+    void chooseRepository(const QString& choice);
     void openProject(int index);
     void showView(View view);
     void switchIssue(const QString& key);
@@ -136,6 +150,8 @@ private:
 
     BugShareStore mStore;
     BugShareExchange* mExchange = nullptr;
+    BugShareRepositories* mRepositories = nullptr;
+    QPointer<BugShareLink> mLink; // Belongs to the application
     bool mPublishingIssue = false;
     bool mLoadedOnce = false;
     QSet<QString> mPublishingProjects; // Keys
@@ -159,6 +175,7 @@ private:
     BugShareNavigationLabel* mProjectName = nullptr;
     BugShareNavigationLabel* mProjectInfo = nullptr;
     QToolButton* mEditProject = nullptr;
+    QWidget* mDevelopment = nullptr;
     QWidget* mSubscription = nullptr;
     QButtonGroup* mViewButtons = nullptr;
     QLabel* mViewTitle = nullptr;
@@ -172,6 +189,7 @@ private:
     QTableWidget* mTable = nullptr;
     BugShareBoard* mBoard = nullptr;
     BugShareTimeline* mTimeline = nullptr;
+    BugShareCodeView* mCode = nullptr;
     QScrollArea* mPanelArea = nullptr;
     BugShareIssuePanel* mPanel = nullptr;
     BugShareActivityView* mActivity = nullptr;

@@ -12,6 +12,7 @@
 #include <QWidget>
 #include <retroshare/rsids.h>
 #include "BugShareIssue.h"
+#include "BugShareRepositories.h"
 class GxsIdChooser;
 class QLabel;
 class QPlainTextEdit;
@@ -28,6 +29,8 @@ public:
     explicit BugShareActivityView(QWidget* parent = nullptr);
     // A comment that is not sent yet is kept for every issue. Without a preferred author the last one stays selected.
     void setIssue(const BugShareIssue& issue, const RsGxsId& preferredAuthor);
+    // Commits of RetroGit that mention the issue. Without any there is no tab for them.
+    void setCommits(const QList<BugShareRepositories::Commit>& commits);
     // GXS message of the issue, empty until it is published
     QString issueId() const;
     QString comment() const;
@@ -43,8 +46,9 @@ public:
     bool hasUnsentText() const;
 signals:
     void commentRequested();
+    void commitClicked(const QString& hash);
 private:
-    enum Tab { TabComments, TabHistory };
+    enum Tab { TabComments, TabHistory, TabCommits };
     struct Draft
     {
         QString text;
@@ -57,10 +61,15 @@ private:
     void showEditor();
     void updateSend();
     void showActivities();
+    void showCommits();
+    void clearList();
+    void addShowOlder();
     QWidget* createRow(const BugShareActivity& activity);
+    QWidget* createCommitRow(const BugShareRepositories::Commit& commit);
     void updateIdentity(const QString& id);
 
     BugShareIssue mIssue;
+    QList<BugShareRepositories::Commit> mCommits;
     Draft mDraft; // Of the open issue, its text is in mComment
     QHash<QString, Draft> mDrafts; // Comments that are not sent, by issue
     int mLimit;

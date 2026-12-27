@@ -12,6 +12,7 @@
 #include "BugShareActivityView.h"
 #include "BugShareAvatars.h"
 #include "BugShareBoard.h"
+#include "BugShareCodeView.h"
 #include "BugShareExchange.h"
 #include "BugShareFile.h"
 #include "BugShareIndicators.h"
@@ -19,9 +20,11 @@
 #include "BugShareIssuePanel.h"
 #include "BugShareIssueWindow.h"
 #include "BugShareLabels.h"
+#include "BugShareLink.h"
 #include "BugShareNavigation.h"
 #include "BugShareNoticeBar.h"
 #include "BugShareProjectDialog.h"
+#include "BugShareRepositories.h"
 #include "BugShareSettings.h"
 #include "BugShareSharing.h"
 #include "BugShareStatusColorsDialog.h"
@@ -60,6 +63,7 @@
 #include <QWidgetAction>
 #include <retroshare/rsgxscircles.h>
 #include <retroshare/rsidentity.h>
+#include <gui/MainWindow.h>
 #include <algorithm>
 #include <limits>
 #include <memory>
@@ -313,6 +317,7 @@ BugSharePage::BugSharePage(QWidget* parent) : MainPage(parent)
 {
     setPageName(tr("BugShare"));
     setHelpText(tr("Decentralized bug tracking for your RetroShare profile."));
+    mRepositories = new BugShareRepositories(this);
 
     QSplitter* splitter = new QSplitter(Qt::Horizontal, this);
     splitter->setChildrenCollapsible(false);
@@ -337,10 +342,15 @@ BugSharePage::BugSharePage(QWidget* parent) : MainPage(parent)
     mExchange = new BugShareExchange(this);
     connect(mExchange, &BugShareExchange::loaded, this, &BugSharePage::showLoaded);
     connect(BugShareLabels::instance(), &BugShareLabels::colorChosen, this, &BugSharePage::shareLabelColors);
+    connect(mRepositories, &BugShareRepositories::changed, this, &BugSharePage::showRepositories);
+    mLink = new BugShareLink(this);
+    // RetroShare can load RetroGit after BugShare
+    QTimer::singleShot(0, this, &BugSharePage::showRepositories);
 }
 
 BugSharePage::~BugSharePage()
 {
+    delete mLink.data();
     for (const QPointer<BugShareIssueWindow>& window : mWindows) delete window.data();
 }
 
@@ -399,13 +409,13 @@ QWidget* BugSharePage::createNavigation()
 
     projectLayout->addWidget(createNavigationHeading(tr("PLANNING"), mProjectNavigation));
     mViewButtons = new QButtonGroup(this);
-    const auto addView = [this, projectLayout](View view, const QString& text, const QString& symbol)
+    const auto addView = [this](QVBoxLayout* itemLayout, View view, const QString& text, const QString& symbol)
     {
         BugShareNavigationItem* item = new BugShareNavigationItem(text, mProjectNavigation);
         item->setSymbol(symbol);
         item->setCheckable(true);
         mViewButtons->addButton(item, view);
-        projectLayout->addWidget(item);
+        itemLayout->addWidget(item);
         connect(item, &BugShareNavigationItem::clicked, this, [this, view]()
         {
             if (view != mView && !leaveIssue())
@@ -413,13 +423,24 @@ QWidget* BugSharePage::createNavigation()
                 mViewButtons->button(mView)->setChecked(true);
                 return;
             }
+            if (view == ViewCode) mRepositories->update(); // Commits can have been made outside of RetroGit
             showView(view);
         });
         return item;
     };
-    addView(ViewTimeline, tr("Timeline"), ":/bugshare/gui/images/nav-timeline.png");
-    addView(ViewBoard, tr("Board"), ":/bugshare/gui/images/nav-board.png");
-    mIssuesItem = addView(ViewIssues, tr("Issues"), ":/bugshare/gui/images/nav-issues.png");
+    addView(projectLayout, ViewTimeline, tr("Timeline"), ":/bugshare/gui/images/nav-timeline.png");
+    addView(projectLayout, ViewBoard, tr("Board"), ":/bugshare/gui/images/nav-board.png");
+    mIssuesItem = addView(projectLayout, ViewIssues, tr("Issues"), ":/bugshare/gui/images/nav-issues.png");
+
+    // Only with the RetroGit plugin
+    mDevelopment = new QWidget(mProjectNavigation);
+    QVBoxLayout* developmentLayout = new QVBoxLayout(mDevelopment);
+    developmentLayout->setContentsMargins(0, 0, 0, 0);
+    developmentLayout->setSpacing(2);
+    developmentLayout->addWidget(createNavigationHeading(tr("DEVELOPMENT"), mDevelopment));
+    addView(developmentLayout, ViewCode, tr("Code"), ":/bugshare/gui/images/nav-code.png");
+    mDevelopment->hide();
+    projectLayout->addWidget(mDevelopment);
 
     // Only for the projects of others
     mSubscription = new QWidget(mProjectNavigation);
@@ -539,11 +560,17 @@ QWidget* BugSharePage::createContent()
     mViews->addWidget(mTable);
     mViews->addWidget(mBoard);
     mViews->addWidget(mTimeline);
+    mCode = new BugShareCodeView(mProjectView);
+    mViews->addWidget(mCode);
+    connect(mCode, &BugShareCodeView::repositoryChosen, this, &BugSharePage::chooseRepository);
+    connect(mCode, &BugShareCodeView::openRequested, mRepositories, &BugShareRepositories::open);
+    connect(mCode, &BugShareCodeView::issueClicked, this, &BugSharePage::switchIssue, Qt::QueuedConnection);
 
     // The issues above, and the comments and history of the open one below
     mActivity = new BugShareActivityView(mProjectView);
     mActivity->hide();
     connect(mActivity, &BugShareActivityView::commentRequested, this, [this]() { addComment(mActivity, mPanel->originalIssue()); });
+    connect(mActivity, &BugShareActivityView::commitClicked, this, [this](const QString& hash) { openCommit(mPanel->originalIssue(), hash); });
     QSplitter* activitySplitter = new QSplitter(Qt::Vertical, mProjectView);
     activitySplitter->setChildrenCollapsible(false);
     activitySplitter->addWidget(mViews);
@@ -892,6 +919,9 @@ void BugSharePage::showEvent(QShowEvent* event)
 {
     MainPage::showEvent(event);
     markOpenIssueRead();
+    // The user can have made commits meanwhile
+    mRepositories->update();
+    showRepositories();
     // Later, because a message must not stop RetroShare from showing the page
     QTimer::singleShot(0, this, &BugSharePage::showFileProblems);
 }
@@ -984,6 +1014,7 @@ void BugSharePage::selectActiveProject()
     BugShareLabels::instance()->setProjectColors(toColors(project.labelColors));
     mEditProject->setVisible(!others);
     mSubscription->setVisible(others);
+    showCodeButton();
     showProjectHeader();
 }
 
@@ -1111,6 +1142,7 @@ void BugSharePage::shareProject()
     mExchange->publishProject(project, [this, key, isNew](const QString& projectId)
     {
         mPublishingProjects.remove(key);
+        if (mActiveProject >= 0 && mView == ViewCode) refresh(); // Another repository can be chosen again
         if (projectId.isEmpty())
         {
             QMessageBox::warning(this, tr("Share project"), isNew ? tr("%1 could not be shared and is only on this computer. Edit the project to try again.").arg(key) : tr("The changes of %1 could not be shared.").arg(key));
@@ -1495,7 +1527,12 @@ void BugSharePage::showView(View view)
         mViewTitle->setText(tr("Issues"));
         mViews->setCurrentWidget(mTable);
         break;
+    case ViewCode:
+        mViewTitle->setText(tr("Code"));
+        mViews->setCurrentWidget(mCode);
+        break;
     }
+    mFilter->setPlaceholderText(view == ViewCode ? tr("Search commits") : tr("Search issues"));
     mColumns->setVisible(view == ViewIssues);
     refresh();
 }
@@ -1527,8 +1564,138 @@ void BugSharePage::refresh()
     case ViewTimeline: mTimeline->setIssues(projectIssues, found); break;
     case ViewBoard: mBoard->setIssues(issues); break;
     case ViewIssues: fillTable(issues); break;
+    case ViewCode: showCode(filter); break;
     }
     selectRow(mSelectedKey);
+}
+
+void BugSharePage::showCode(const QString& filter)
+{
+    if (mActiveProject < 0) return;
+    const rsbugshare::BugShareProject& project = mProjects[mActiveProject];
+    const QString repositoryId = mRepositories->repositoryOf(project);
+    QHash<QString, QString> summaries;
+    for (const BugShareIssue& issue : mStore.all()) summaries.insert(issue.key, issue.summary);
+    mCode->setRepositories(*mRepositories, project, mPublishingProjects.contains(activeProjectKey()));
+    mCode->setCommits(repositoryId, activeProjectKey(), mRepositories->commits(repositoryId, activeProjectKey()), summaries, filter);
+}
+
+// The choice of the owner is part of the project, everybody else chooses only for themselves
+void BugSharePage::chooseRepository(const QString& choice)
+{
+    if (mActiveProject < 0) return;
+    rsbugshare::BugShareProject& project = mProjects[mActiveProject];
+    if (!BugShareRepositories::isOwner(project))
+    {
+        mRepositories->setLocalChoice(project, choice);
+        return;
+    }
+    const rsbugshare::BugShareProject previous = project;
+    project.repositoryId = choice.toStdString();
+    project.repositoryName = mRepositories->nameOf(choice).toStdString();
+    QString error;
+    if (!saveProjects(&error))
+    {
+        project = previous;
+        QMessageBox::warning(this, tr("BugShare"), error);
+        refresh();
+        return;
+    }
+    if (project.shared && (project.repositoryId != previous.repositoryId || project.repositoryName != previous.repositoryName)) shareProject();
+    mRepositories->removeLocalChoice(project); // Shows the choice
+}
+
+// Without RetroGit the Code page only says that the project has a repository
+void BugSharePage::showCodeButton()
+{
+    const bool visible = mRepositories->isAvailable() || (mActiveProject >= 0 && BugShareRepositories::hasSharedRepository(mProjects[mActiveProject]));
+    mDevelopment->setVisible(visible);
+    if (!visible && mActiveProject >= 0 && mView == ViewCode) showView(ViewIssues);
+}
+
+// Shows what RetroGit has now, wherever it is visible
+void BugSharePage::showRepositories()
+{
+    showCodeButton();
+    if (mActiveProject >= 0 && mView == ViewCode) refresh();
+    if (mActiveProject >= 0 && !mSelectedKey.isEmpty()) showCommitsOf(mPanel->originalIssue(), mActivity);
+    for (const QPointer<BugShareIssueWindow>& window : mWindows)
+    {
+        if (window) showCommitsOf(window->panel()->originalIssue(), window->activityView());
+    }
+}
+
+void BugSharePage::showCommitsOf(const BugShareIssue& issue, BugShareActivityView* view)
+{
+    QList<BugShareRepositories::Commit> commits;
+    const int project = projectOf(issue);
+    if (project >= 0 && mRepositories->isAvailable())
+    {
+        QStringList keys;
+        for (const BugShareIssue& other : mStore.all(issue.projectId, issue.projectKey)) keys.append(other.key);
+        for (const BugShareRepositories::Commit& commit : mRepositories->commits(mRepositories->repositoryOf(mProjects[project]), QString::fromStdString(mProjects[project].key)).list)
+        {
+            const auto isThis = [&](const QString& written) { return BugShareRepositories::knownKey(written, keys) == issue.key; };
+            if (std::any_of(commit.issues.begin(), commit.issues.end(), isThis)) commits.append(commit);
+        }
+    }
+    view->setCommits(commits);
+}
+
+void BugSharePage::openCommit(const BugShareIssue& issue, const QString& hash)
+{
+    const int project = projectOf(issue);
+    if (project >= 0) mRepositories->open(mRepositories->repositoryOf(mProjects[project]), hash);
+}
+
+QVariantList BugSharePage::issuesIn(const QString& repositoryId, const QString& text) const
+{
+    QVariantList result;
+    if (!mRepositories->isAvailable()) return result;
+    for (const rsbugshare::BugShareProject& project : mProjects)
+    {
+        const QString projectKey = QString::fromStdString(project.key);
+        const QStringList written = BugShareRepositories::keysIn(text, projectKey);
+        if (written.isEmpty() || repositoryId.isEmpty() || mRepositories->repositoryOf(project) != repositoryId) continue;
+        QHash<QString, BugShareIssue> issues;
+        for (const BugShareIssue& issue : mStore.all(idText(project.groupId), projectKey)) issues.insert(issue.key, issue);
+        QStringList keys;
+        for (const QString& key : written) keys.append(BugShareRepositories::knownKey(key, issues.keys()));
+        keys.removeAll(QString());
+        keys.removeDuplicates();
+        for (const QString& key : keys)
+        {
+            QVariantMap issue;
+            issue["key"] = key;
+            issue["summary"] = issues[key].summary;
+            issue["status"] = BugShareIssue::displayName(issues[key].status);
+            result.append(issue);
+        }
+    }
+    return result;
+}
+
+bool BugSharePage::openIssueOf(const QString& repositoryId, const QString& key)
+{
+    for (const rsbugshare::BugShareProject& project : mProjects)
+    {
+        if (repositoryId.isEmpty() || mRepositories->repositoryOf(project) != repositoryId) continue;
+        for (const BugShareIssue& issue : mStore.all(idText(project.groupId), QString::fromStdString(project.key)))
+        {
+            if (issue.key != key) continue;
+            // Later, because leaving a modified bug opens a message box, and the other plugin is still in its own event
+            QTimer::singleShot(0, this, [this, issue]()
+            {
+                MainWindow::showWindow(this);
+                const int index = projectOf(issue);
+                if (index < 0 || (index == mActiveProject && issue.key == mSelectedKey) || !leaveIssue()) return;
+                if (index != mActiveProject) openProject(index);
+                openIssue(issue.key);
+            });
+            return true;
+        }
+    }
+    return false;
 }
 
 void BugSharePage::fillTable(const QList<BugShareIssue>& issues)
@@ -1759,6 +1926,7 @@ void BugSharePage::openWindow(const BugShareIssue& version)
     connect(panel, &BugShareIssuePanel::saveRequested, this, [this, window]() { saveWindow(window); });
     connect(panel, &BugShareIssuePanel::deleteRequested, this, [this, window, panel]() { deleteIssue(panel->originalIssue(), window); });
     connect(view, &BugShareActivityView::commentRequested, this, [this, view, panel]() { addComment(view, panel->originalIssue()); });
+    connect(view, &BugShareActivityView::commitClicked, this, [this, panel](const QString& hash) { openCommit(panel->originalIssue(), hash); });
     connect(window, &BugShareIssueWindow::activated, this, [this, panel]() { markIssueRead(panel->originalIssue()); });
     mWindows.removeAll(QPointer<BugShareIssueWindow>());
     mWindows.append(window);
@@ -1771,6 +1939,7 @@ void BugSharePage::showInWindow(BugShareIssueWindow* window, const BugShareIssue
 {
     window->setWindowTitle(issue.key + " " + issue.summary);
     window->activityView()->setIssue(issue, authorFor(issue));
+    showCommitsOf(issue, window->activityView());
     window->panel()->setEpics(epicsOf(issue.projectId, issue.projectKey));
     window->panel()->setIssue(issue);
     window->panel()->setPermissions(issue.id.isEmpty() || !editorFor(issue).isNull(), issue.id.isEmpty() || !editorFor(issue, true).isNull());
@@ -1845,6 +2014,7 @@ void BugSharePage::openIssue(const QString& key)
     if (key != mSelectedKey) removeNotices(issue.projectId, issue.id);
     mSelectedKey = key;
     mActivity->setIssue(issue, authorFor(issue));
+    showCommitsOf(issue, mActivity);
     mPanel->setEpics(activeEpics());
     mPanel->setIssue(issue);
     mPanel->setPermissions(issue.id.isEmpty() || !editorFor(issue).isNull(), issue.id.isEmpty() || !editorFor(issue, true).isNull());
@@ -1940,6 +2110,8 @@ void BugSharePage::loadProjects()
         const std::string owner = object["owner"].toString().toStdString();
         if (!owner.empty()) project.ownerId = RsGxsId(owner);
         for (const QJsonValue& former : object["formerOwners"].toArray()) project.formerOwnerIds.insert(RsGxsId(former.toString().toStdString()));
+        project.repositoryId = object["repository"].toString().toStdString();
+        project.repositoryName = object["repositoryName"].toString().toStdString();
         mProjects.append(project);
     }
 }
@@ -1962,6 +2134,8 @@ bool BugSharePage::saveProjects(QString* error) const
         QJsonArray formerOwners;
         for (const RsGxsId& former : project.formerOwnerIds) formerOwners.append(QString::fromStdString(former.toStdString()));
         if (!formerOwners.isEmpty()) object["formerOwners"] = formerOwners;
+        if (!project.repositoryId.empty()) object["repository"] = QString::fromStdString(project.repositoryId);
+        if (!project.repositoryName.empty()) object["repositoryName"] = QString::fromStdString(project.repositoryName);
         if (!project.groupId.isNull()) object["groupId"] = idText(project.groupId);
         array.append(object);
     }

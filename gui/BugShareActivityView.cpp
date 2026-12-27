@@ -8,11 +8,13 @@
  *******************************************************************************/
 #include "BugShareActivityView.h"
 #include "BugShareAvatars.h"
+#include "BugShareCodeView.h"
 #include "BugShareColors.h"
 #include <QDateTime>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -161,6 +163,15 @@ void BugShareActivityView::setIssue(const BugShareIssue& issue, const RsGxsId& p
     showActivities();
 }
 
+void BugShareActivityView::setCommits(const QList<BugShareRepositories::Commit>& commits)
+{
+    mCommits = commits;
+    if (commits.isEmpty() && mTabs->count() > TabCommits) mTabs->removeTab(TabCommits);
+    else if (!commits.isEmpty() && mTabs->count() <= TabCommits) mTabs->addTab(QString());
+    if (!commits.isEmpty()) mTabs->setTabText(TabCommits, tr("Commits (%1)").arg(commits.size()));
+    showActivities();
+}
+
 QString BugShareActivityView::issueId() const
 {
     return mIssue.id;
@@ -238,6 +249,11 @@ void BugShareActivityView::showEditor()
 
 void BugShareActivityView::showActivities()
 {
+    if (mTabs->currentIndex() == TabCommits)
+    {
+        showCommits();
+        return;
+    }
     const bool comments = mTabs->currentIndex() == TabComments;
     QList<BugShareActivity> activities; // Newest first
     int commentCount = 0;
@@ -258,6 +274,26 @@ void BugShareActivityView::showActivities()
     if (shown == mShown) return;
     mShown = shown;
 
+    clearList();
+    for (const BugShareActivity& activity : activities.mid(0, mLimit)) mListLayout->addWidget(createRow(activity));
+    if (activities.isEmpty()) mListLayout->addWidget(new QLabel(tr("No comments yet"), mList));
+    if (activities.size() > mLimit) addShowOlder();
+}
+
+void BugShareActivityView::showCommits()
+{
+    QJsonArray shown{mTabs->currentIndex(), mLimit, issueName(mIssue)};
+    for (const BugShareRepositories::Commit& commit : mCommits) shown.append(commit.hash);
+    if (shown == mShown) return;
+    mShown = shown;
+
+    clearList();
+    for (const BugShareRepositories::Commit& commit : mCommits.mid(0, mLimit)) mListLayout->addWidget(createCommitRow(commit));
+    if (mCommits.size() > mLimit) addShowOlder();
+}
+
+void BugShareActivityView::clearList()
+{
     while (QLayoutItem* item = mListLayout->takeAt(0))
     {
         if (item->widget())
@@ -267,18 +303,51 @@ void BugShareActivityView::showActivities()
         }
         delete item;
     }
-    for (const BugShareActivity& activity : activities.mid(0, mLimit)) mListLayout->addWidget(createRow(activity));
-    if (activities.isEmpty()) mListLayout->addWidget(new QLabel(tr("No comments yet"), mList));
-    if (activities.size() > mLimit)
+}
+
+void BugShareActivityView::addShowOlder()
+{
+    QPushButton* older = new QPushButton(tr("Show older"), mList);
+    connect(older, &QPushButton::clicked, this, [this]()
     {
-        QPushButton* older = new QPushButton(tr("Show older"), mList);
-        connect(older, &QPushButton::clicked, this, [this]()
-        {
-            mLimit += ROWS;
-            showActivities();
-        });
-        mListLayout->addWidget(older, 0, Qt::AlignLeft);
-    }
+        mLimit += ROWS;
+        showActivities();
+    });
+    mListLayout->addWidget(older, 0, Qt::AlignLeft);
+}
+
+QWidget* BugShareActivityView::createCommitRow(const BugShareRepositories::Commit& commit)
+{
+    QWidget* row = new QWidget(mList);
+    TextView* title = new TextView(commit.title, row);
+    title->setContextMenuPolicy(Qt::NoContextMenu); // Uses the one of the row
+    const QString dot = QString::fromUtf8(" · ");
+    QLabel* details = new QLabel(row);
+    details->setTextFormat(Qt::PlainText);
+    details->setText(commit.hash.left(8) + dot + commit.author + dot + QLocale().toString(commit.time, QLocale::ShortFormat));
+    details->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    QPalette palette = details->palette();
+    palette.setColor(QPalette::WindowText, BugShareColors::mix(palette, 60));
+    details->setPalette(palette);
+    QToolButton* open = new QToolButton(row);
+    open->setText(tr("Open in RetroGit"));
+    open->setAutoRaise(true);
+    const QString hash = commit.hash;
+    connect(open, &QToolButton::clicked, this, [this, hash]() { emit commitClicked(hash); });
+    row->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(row, &QWidget::customContextMenuRequested, this, [this, row, commit](const QPoint& position)
+    {
+        BugShareCodeView::createCommitMenu(commit, this, [this, commit]() { emit commitClicked(commit.hash); })->popup(row->mapToGlobal(position));
+    });
+    QVBoxLayout* texts = new QVBoxLayout;
+    texts->setSpacing(2);
+    texts->addWidget(title);
+    texts->addWidget(details);
+    QHBoxLayout* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addLayout(texts, 1);
+    layout->addWidget(open, 0, Qt::AlignTop);
+    return row;
 }
 
 QWidget* BugShareActivityView::createRow(const BugShareActivity& activity)

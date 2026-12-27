@@ -51,6 +51,9 @@ namespace rsbugshare
         std::string key;
         std::string description;
         std::map<std::string, std::string> labelColors; // Colors like #1f845a by lower case label
+        // RetroGit repository with the code of the project, chosen by the owner. The ID can also be BugShareRepositories::NO_REPOSITORY.
+        std::string repositoryId;
+        std::string repositoryName; // For those who do not have the repository
         bool shared = false; // False while the project must stay on this computer
 
         // Who can receive a shared project
