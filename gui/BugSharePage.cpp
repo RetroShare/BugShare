@@ -1538,6 +1538,7 @@ void BugSharePage::showView(View view)
         mViews->setCurrentWidget(mTable);
         break;
     case ViewCode:
+        closeIssue(); // Only the other pages have an open issue beside them
         mViewTitle->setText(tr("Code"));
         mViews->setCurrentWidget(mCode);
         break;
@@ -2021,6 +2022,13 @@ void BugSharePage::openIssue(const QString& key)
     {
         closeIssue();
         return;
+    }
+    if (mView == ViewCode)
+    {
+        // The Code page shows no issues, and its filter searches for commits
+        const QSignalBlocker blocker(mFilter);
+        mFilter->clear();
+        showView(ViewIssues);
     }
     if (key != mSelectedKey) removeNotices(issue.projectId, issue.id);
     mSelectedKey = key;

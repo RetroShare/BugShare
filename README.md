@@ -53,7 +53,7 @@ BugShare and the RetroGit plugin find each other while RetroShare runs. Neither 
 - A subscriber needs RetroGit and a subscription to that repository to see its commits. The *Code* page names the repository if it is missing. Subscribers can also choose another one, only for themselves.
 - The graph in the first column shows the branches and merges. It is hidden while a search or *Only commits with issues* leaves commits out.
 - A commit belongs to an issue if its message contains the key in the same letters, such as `BUG-5`.
-- A double click on a commit opens it in RetroGit, and a right click shows more actions. RetroGit shows the issues of a commit, and a click there opens the issue in BugShare.
+- A double click on a commit opens it in RetroGit, and a right click shows more actions. A click on the key of an issue opens it on the *Issues* page. RetroGit shows the issues of a commit, and a click there opens the issue in BugShare.
 
 `docs/PluginLink.md` of RetroGit describes the functions that the plugins call. They exchange only text, numbers, lists and maps, so that different versions work together.
 
