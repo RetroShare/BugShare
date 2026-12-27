@@ -9,6 +9,8 @@
 #pragma once
 #include <QComboBox>
 #include <QList>
+#include <retroshare/rsids.h>
+#include <set>
 
 class QFrame;
 class QLineEdit;
@@ -23,6 +25,8 @@ class BugShareAssigneeChooser : public QComboBox
     Q_OBJECT
 public:
     explicit BugShareAssigneeChooser(QWidget* parent = nullptr);
+    // In a project for a circle only its members can be chosen. Without members everybody can be chosen.
+    void setCircleMembers(const std::set<RsGxsId>& members);
     // An empty id with a name is an assignee typed in an older version
     void setAssignee(const QString& id, const QString& name);
     QString assigneeId() const;
@@ -44,11 +48,13 @@ private:
         QString name;
         bool own;
     };
+    bool isAllowed(const QString& id) const;
     void setIdentities(QList<Identity> identities);
     void rebuild(const QString& id, const QString& name);
     void createPopup();
     void addAssignee(const QString& text, const QString& id, const QString& name);
     QList<Identity> mIdentities;
+    std::set<RsGxsId> mCircleMembers;
     QFrame* mPopup = nullptr;
     QLineEdit* mSearch = nullptr;
     QListWidget* mList = nullptr;

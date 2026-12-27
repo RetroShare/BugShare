@@ -9,6 +9,8 @@
 #pragma once
 #include <QList>
 #include <QWidget>
+#include <retroshare/rsids.h>
+#include <set>
 #include "BugShareIssue.h"
 class QComboBox;
 namespace Ui { class BugShareIssuePanel; }
@@ -22,6 +24,8 @@ public:
     ~BugShareIssuePanel() override;
     // Epics the issue can belong to. Call this before setIssue().
     void setEpics(const QList<BugShareIssue>& epics);
+    // Limits the assignees if there are members. Call this before setIssue().
+    void setCircleMembers(const std::set<RsGxsId>& members);
     void setIssue(const BugShareIssue& issue);
     // The issue as setIssue() got it, without the edits in the form
     BugShareIssue originalIssue() const;

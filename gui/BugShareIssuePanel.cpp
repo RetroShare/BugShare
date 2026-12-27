@@ -56,6 +56,11 @@ void BugShareIssuePanel::setEpics(const QList<BugShareIssue>& epics)
     mUi->epicChooser->setEpics(epics);
 }
 
+void BugShareIssuePanel::setCircleMembers(const std::set<RsGxsId>& members)
+{
+    mUi->assigneeChooser->setCircleMembers(members);
+}
+
 void BugShareIssuePanel::setIssue(const BugShareIssue& issue)
 {
     mIssue = issue;

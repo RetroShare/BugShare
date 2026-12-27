@@ -8,6 +8,7 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 - Select the project owner with RetroShare's `GxsIdChooser`.
 - Create bugs from a project-specific dialog.
 - Assign bugs to one of your own GXS identities or a contact, found by name or ID, or leave them unassigned.
+- Search the issues by key, summary, status, labels, description, assignee, and reporter.
 - Show the GXS avatars of assignees and reporters.
 - Choose the issue type: Bug, Feature, Task or Epic, each with a colored icon.
 - Track bug summary, description, status, priority, severity, reporter, assignee, and labels.
@@ -37,7 +38,7 @@ A project is a GXS group. An issue is a message in that group, and every later c
 
 - Choose the *Message distribution* when creating or editing a project: *Public*, *Restricted to Circle* or *Restricted node group*. This shares the project with its issues. The owner can change the distribution later with *Edit project*. Everybody keeps what they have received already.
 - The owner can also choose another of their own identities as the owner later. The changes made with the former identity stay valid.
-- In a project for a circle, the owner and the reporters must be members of the circle.
+- In a project for a circle, the owner, the reporters and the assignees must be members of the circle.
 - Projects of friends appear under *Other projects*. Subscribe to one to receive its issues.
 - Every subscriber can report issues. The project owner, the reporter and the assignee can change an issue. Only the project owner and the reporter can delete it.
 - Every subscriber can comment. Comments written before a project is shared are shared with it, but the earlier history of its issues stays behind.

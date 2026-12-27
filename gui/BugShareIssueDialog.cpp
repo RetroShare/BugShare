@@ -10,7 +10,7 @@
 #include "ui_BugShareIssueDialog.h"
 #include "BugShareIndicators.h"
 #include <QMessageBox>
-BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<BugShareIssue>& epics, const std::set<RsGxsId>& allowedReporters, QWidget* parent) : QDialog(parent), mUi(new Ui::BugShareIssueDialog), mProjectKey(projectKey)
+BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<BugShareIssue>& epics, const std::set<RsGxsId>& circleMembers, QWidget* parent) : QDialog(parent), mUi(new Ui::BugShareIssueDialog), mProjectKey(projectKey)
 {
     mUi->setupUi(this);
     setWindowTitle(tr("Create issue — %1").arg(projectKey));
@@ -22,9 +22,10 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<
     mUi->severityCombo->setCurrentIndex(mUi->severityCombo->findData("Medium"));
     mUi->epicChooser->setEpics(epics);
     connect(mUi->typeCombo, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this, [this]() { mUi->epicChooser->setEnabled(!issue().isEpic()); });
+    mUi->assigneeChooser->setCircleMembers(circleMembers);
     mUi->reporterChooser->loadIds(IDCHOOSER_ID_REQUIRED, RsGxsId());
     connect(mUi->cancelButton, &QPushButton::clicked, this, &QDialog::reject);
-    connect(mUi->createButton, &QPushButton::clicked, this, [this, allowedReporters]()
+    connect(mUi->createButton, &QPushButton::clicked, this, [this, circleMembers]()
     {
         if (mUi->summaryEdit->text().trimmed().isEmpty())
         {
@@ -39,7 +40,7 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<
             QMessageBox::warning(this, tr("Create issue"), tr("Choose a reporter. If the list is empty, create an identity in RetroShare first."));
             return;
         }
-        if (!allowedReporters.empty() && !allowedReporters.count(reporter))
+        if (!circleMembers.empty() && !circleMembers.count(reporter))
         {
             QMessageBox::warning(this, tr("Create issue"), tr("The reporter is not a member of the circle of this project, so nobody would receive the issue. Choose another reporter."));
             return;

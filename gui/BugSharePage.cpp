@@ -252,12 +252,22 @@ namespace
         project.ownerId = ownerId;
     }
 
-    // The identities whose issues RetroShare sends, or none if there is no restriction
-    std::set<RsGxsId> allowedReporters(const rsbugshare::BugShareProject& project)
+    // The identities whose issues and changes RetroShare sends, or none if there is no restriction
+    std::set<RsGxsId> circleMembers(const rsbugshare::BugShareProject& project)
     {
         RsGxsCircleDetails circle;
         if (project.shared && project.distribution == RsGxsCircleType::EXTERNAL && rsGxsCircles && rsGxsCircles->getCircleDetails(project.circleId, circle)) return circle.mAllowedGxsIds;
         return std::set<RsGxsId>();
+    }
+
+    bool matches(const BugShareIssue& issue, const QString& search)
+    {
+        const QString text = issue.key + " " + issue.summary + " " + BugShareIssue::displayName(issue.status) + " " + issue.labels;
+        for (const QString& value : {text, issue.description, issue.assigneeName(), issue.reporterName()})
+        {
+            if (value.contains(search, Qt::CaseInsensitive)) return true;
+        }
+        return false;
     }
 
     QHash<QString, QColor> toColors(const std::map<std::string, std::string>& values)
@@ -1222,7 +1232,7 @@ RsGxsId BugSharePage::authorFor(const BugShareIssue& issue) const
     const int project = projectOf(issue);
     if (project < 0) return RsGxsId();
     const RsGxsId author = firstOwnId({mProjects[project].ownerId, toId(issue.reporterId), toId(issue.assigneeId)});
-    const std::set<RsGxsId> allowed = allowedReporters(mProjects[project]);
+    const std::set<RsGxsId> allowed = circleMembers(mProjects[project]);
     return author.isNull() ? firstOwnId(QList<RsGxsId>(allowed.begin(), allowed.end())) : author;
 }
 
@@ -1335,7 +1345,7 @@ void BugSharePage::addComment(BugShareActivityView* view, const BugShareIssue& v
     const BugShareActivity previous = view->editedComment();
     const QString title = editing ? tr("Edit comment") : tr("Add comment");
     const RsGxsId author = editing ? toId(previous.authorId) : view->author();
-    const std::set<RsGxsId> allowed = allowedReporters(mProjects[project]);
+    const std::set<RsGxsId> allowed = circleMembers(mProjects[project]);
     if (view->comment().size() > MAX_COMMENT_LENGTH)
     {
         QMessageBox::warning(view, title, tr("The comment is too long. It can have up to %1 characters.").arg(MAX_COMMENT_LENGTH));
@@ -1553,8 +1563,7 @@ void BugSharePage::refresh()
         {
             if (!projectLabels.contains(label, Qt::CaseInsensitive)) projectLabels.append(label);
         }
-        const QString text = issue.key + " " + issue.summary + " " + BugShareIssue::displayName(issue.status) + " " + issue.labels;
-        if (!filter.isEmpty() && !text.contains(filter, Qt::CaseInsensitive)) continue;
+        if (!filter.isEmpty() && !matches(issue, filter)) continue;
         issues.append(issue);
         found.append(issue.key);
     }
@@ -1759,7 +1768,7 @@ void BugSharePage::updateIdentity(const QString& id)
 void BugSharePage::newIssue()
 {
     if (mActiveProject < 0 || !leaveIssue()) return;
-    BugShareIssueDialog dialog(activeProjectKey(), activeEpics(), allowedReporters(mProjects[mActiveProject]), this);
+    BugShareIssueDialog dialog(activeProjectKey(), activeEpics(), circleMembers(mProjects[mActiveProject]), this);
     createIssue(dialog);
 }
 
@@ -1772,7 +1781,7 @@ void BugSharePage::keepDeletedIssue(const BugShareIssue& edited)
     const int project = indexOfProject(edited.projectId);
     if (project < 0 || (project != mActiveProject && !leaveIssue())) return;
     if (project != mActiveProject) openProject(project);
-    BugShareIssueDialog dialog(activeProjectKey(), activeEpics(), allowedReporters(mProjects[mActiveProject]), this);
+    BugShareIssueDialog dialog(activeProjectKey(), activeEpics(), circleMembers(mProjects[mActiveProject]), this);
     dialog.setIssue(edited);
     createIssue(dialog);
 }
@@ -1941,6 +1950,8 @@ void BugSharePage::showInWindow(BugShareIssueWindow* window, const BugShareIssue
     window->activityView()->setIssue(issue, authorFor(issue));
     showCommitsOf(issue, window->activityView());
     window->panel()->setEpics(epicsOf(issue.projectId, issue.projectKey));
+    const int project = projectOf(issue);
+    window->panel()->setCircleMembers(project < 0 ? std::set<RsGxsId>() : circleMembers(mProjects[project]));
     window->panel()->setIssue(issue);
     window->panel()->setPermissions(issue.id.isEmpty() || !editorFor(issue).isNull(), issue.id.isEmpty() || !editorFor(issue, true).isNull());
 }
@@ -2016,6 +2027,7 @@ void BugSharePage::openIssue(const QString& key)
     mActivity->setIssue(issue, authorFor(issue));
     showCommitsOf(issue, mActivity);
     mPanel->setEpics(activeEpics());
+    mPanel->setCircleMembers(circleMembers(mProjects[mActiveProject]));
     mPanel->setIssue(issue);
     mPanel->setPermissions(issue.id.isEmpty() || !editorFor(issue).isNull(), issue.id.isEmpty() || !editorFor(issue, true).isNull());
     const bool opened = mActivity->isHidden();

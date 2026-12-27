@@ -41,6 +41,18 @@ BugShareAssigneeChooser::BugShareAssigneeChooser(QWidget* parent) : QComboBox(pa
     reload();
 }
 
+void BugShareAssigneeChooser::setCircleMembers(const std::set<RsGxsId>& members)
+{
+    mCircleMembers = members;
+    rebuild(assigneeId(), assigneeName());
+}
+
+// RetroShare does not send what somebody outside of the circle writes
+bool BugShareAssigneeChooser::isAllowed(const QString& id) const
+{
+    return mCircleMembers.empty() || mCircleMembers.count(RsGxsId(id.toStdString())) > 0;
+}
+
 void BugShareAssigneeChooser::setAssignee(const QString& id, const QString& name)
 {
     rebuild(id, name);
@@ -141,7 +153,7 @@ void BugShareAssigneeChooser::filterPopup()
     }
     if (mList->count() == 0)
     {
-        QListWidgetItem* item = new QListWidgetItem(tr("No matching contact"), mList);
+        QListWidgetItem* item = new QListWidgetItem(mCircleMembers.empty() ? tr("No matching contact") : tr("No matching contact in the circle"), mList);
         item->setFlags(Qt::NoItemFlags);
     }
     else if (!mList->currentItem())
@@ -215,6 +227,7 @@ void BugShareAssigneeChooser::rebuild(const QString& id, const QString& name)
     addAssignee(tr("Unassigned"), QString(), QString());
     for (const Identity& identity : mIdentities)
     {
+        if (!isAllowed(identity.id)) continue;
         QString text = identity.name;
         const auto sameName = [&identity](const Identity& other) { return other.name == identity.name; };
         if (std::count_if(mIdentities.begin(), mIdentities.end(), sameName) > 1) text += " (" + identity.id.left(8) + ")";
@@ -227,7 +240,8 @@ void BugShareAssigneeChooser::rebuild(const QString& id, const QString& name)
     if (index < 0)
     {
         // Keep an assignee who is not in the list
-        addAssignee(id.isEmpty() ? tr("%1 (typed name)").arg(name) : name, id, name);
+        const QString text = id.isEmpty() ? tr("%1 (typed name)").arg(name) : isAllowed(id) ? name : tr("%1 (not in the circle)").arg(name);
+        addAssignee(text, id, name);
         index = count() - 1;
     }
     setCurrentIndex(index);
