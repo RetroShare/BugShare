@@ -8,6 +8,7 @@
  *******************************************************************************/
 #include "BugShareNavigation.h"
 #include <QEvent>
+#include <QFontInfo>
 #include <QPainter>
 
 namespace
@@ -16,6 +17,15 @@ namespace
     const int ICON_SIZE = 20;
     const int MARGIN = 10;
     const int GAP = 10;
+    const qreal MINIMUM_POINT_SIZE = 10; // The default font of Windows is only 8 points
+
+    // The font of the widget, but large enough to read well
+    QFont readableFont(const QWidget* widget, qreal scale = 1)
+    {
+        QFont font = widget->font();
+        font.setPointSizeF(qMax(MINIMUM_POINT_SIZE, QFontInfo(font).pointSizeF()) * scale);
+        return font;
+    }
 
     // The text color is light in the dark styles
     bool isDark(const QWidget* widget)
@@ -65,7 +75,8 @@ void BugShareNavigationItem::setCount(int count)
 
 QSize BugShareNavigationItem::sizeHint() const
 {
-    return QSize(MARGIN * 2 + ICON_SIZE + GAP + fontMetrics().horizontalAdvance(text()), qMax(ROW_HEIGHT, fontMetrics().height() + 12));
+    const QFontMetrics metrics(readableFont(this));
+    return QSize(MARGIN * 2 + ICON_SIZE + GAP + metrics.horizontalAdvance(text()), qMax(ROW_HEIGHT, metrics.height() + 12));
 }
 
 QSize BugShareNavigationItem::minimumSizeHint() const
@@ -113,13 +124,14 @@ void BugShareNavigationItem::paintEvent(QPaintEvent*)
     }
     else BugShareProjectTile::paint(&painter, iconRect, mProjectName, mProjectKey);
 
-    QFont itemFont = font();
+    const QFont plainFont = readableFont(this);
+    QFont itemFont = plainFont;
     itemFont.setBold(mCount > 0);
     int right = width() - MARGIN;
     if (mCount > 0)
     {
         QFont countFont = itemFont;
-        if (countFont.pointSizeF() > 0) countFont.setPointSizeF(countFont.pointSizeF() * 0.9);
+        countFont.setPointSizeF(countFont.pointSizeF() * 0.9);
         const QFontMetrics metrics(countFont);
         const QString count = mCount > 99 ? QString("99+") : QString::number(mCount);
         const int badgeHeight = metrics.height() + 2;
@@ -143,9 +155,9 @@ void BugShareNavigationItem::paintEvent(QPaintEvent*)
 
     // Tells two projects with the same name apart, if there is room
     const int keyLeft = left + metrics.horizontalAdvance(shown) + 8;
-    if (!mProjectKey.isEmpty() && keyLeft + QFontMetrics(font()).horizontalAdvance(mProjectKey) <= right)
+    if (!mProjectKey.isEmpty() && keyLeft + QFontMetrics(plainFont).horizontalAdvance(mProjectKey) <= right)
     {
-        painter.setFont(font());
+        painter.setFont(plainFont);
         painter.setPen(textColor(this, 55));
         painter.drawText(QRect(keyLeft, 0, right - keyLeft, height()), Qt::AlignVCenter | Qt::TextSingleLine, mProjectKey);
     }
@@ -212,11 +224,8 @@ void BugShareNavigationLabel::setText(const QString& text)
 
 QFont BugShareNavigationLabel::textFont() const
 {
-    QFont result = font();
-    if (mKind == Heading || mKind == Title) result.setBold(true);
-    const qreal scale = mKind == Heading ? 0.85 : mKind == Title ? 1.25 : 1.0;
-    if (result.pointSizeF() > 0) result.setPointSizeF(result.pointSizeF() * scale);
-    else result.setPixelSize(qRound(result.pixelSize() * scale));
+    QFont result = readableFont(this, mKind == Heading ? 0.9 : mKind == Title ? 1.25 : mKind == Muted ? 0.95 : 1.0);
+    result.setBold(mKind == Heading || mKind == Title);
     return result;
 }
 
