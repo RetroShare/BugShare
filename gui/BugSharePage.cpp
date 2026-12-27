@@ -233,6 +233,21 @@ namespace
         return BugSharePage::tr("Friends and their friends can receive it.");
     }
 
+    void setDistribution(rsbugshare::BugShareProject& project, const rsbugshare::BugShareProject& chosen)
+    {
+        project.distribution = chosen.distribution;
+        project.circleId = chosen.circleId;
+        project.nodeGroupId = chosen.nodeGroupId;
+    }
+
+    // The changes that the former owner has made to issues of others stay valid
+    void setOwner(rsbugshare::BugShareProject& project, const RsGxsId& ownerId)
+    {
+        if (!project.ownerId.isNull()) project.formerOwnerIds.insert(project.ownerId);
+        project.formerOwnerIds.erase(ownerId);
+        project.ownerId = ownerId;
+    }
+
     // The identities whose issues RetroShare sends, or none if there is no restriction
     std::set<RsGxsId> allowedReporters(const rsbugshare::BugShareProject& project)
     {
@@ -1371,7 +1386,8 @@ void BugSharePage::editProject()
 {
     if (mActiveProject < 0) return;
     BugShareProjectDialog dialog(this);
-    dialog.setProject(mProjects[mActiveProject]);
+    const rsbugshare::BugShareProject shown = mProjects[mActiveProject];
+    dialog.setProject(shown);
     if (dialog.exec() != QDialog::Accepted || mActiveProject < 0) return;
     // Read after the dialog, because the project can be updated while it is open
     const rsbugshare::BugShareProject previous = mProjects[mActiveProject];
@@ -1383,13 +1399,34 @@ void BugSharePage::editProject()
     {
         project.ownerId = edited.ownerId;
         project.shared = edited.shared;
-        project.distribution = edited.distribution;
-        project.circleId = edited.circleId;
-        project.nodeGroupId = edited.nodeGroupId;
+        setDistribution(project, edited);
         if (project.shared && QMessageBox::question(this, tr("Share project"),
             tr("Share %1 with all its issues? %2 This can not be undone.").arg(QString::fromStdString(project.name), receiversText(project))) != QMessageBox::Yes)
         {
             project.shared = false;
+        }
+    }
+    else
+    {
+        const QString name = QString::fromStdString(project.name);
+        const bool newOwner = edited.ownerId != shown.ownerId;
+        const bool newDistribution = !edited.hasSameDistribution(shown);
+        QStringList text;
+        if (newOwner)
+        {
+            text << tr("Change the owner of %1 to %2? Others can see that both identities belong to you.").arg(name, BugShareIssue::identityName(QString::fromStdString(edited.ownerId.toStdString())));
+        }
+        if (newDistribution)
+        {
+            QString receivers = tr("Change who can receive %1?").arg(name) + " " + receiversText(edited);
+            if (edited.distribution == RsGxsCircleType::EXTERNAL) receivers += " " + tr("Issues and comments of people outside of the circle are not sent any more.");
+            text << receivers;
+            if (edited.distribution != RsGxsCircleType::PUBLIC) text << tr("Everybody keeps what they have received already.");
+        }
+        if (!text.isEmpty() && QMessageBox::question(this, tr("Edit project"), text.join("\n\n")) == QMessageBox::Yes)
+        {
+            if (newOwner) setOwner(project, edited.ownerId);
+            if (newDistribution) setDistribution(project, edited);
         }
     }
     mProjects[mActiveProject] = project;
@@ -1902,6 +1939,7 @@ void BugSharePage::loadProjects()
         project.own = project.subscribed = !project.groupId.isNull();
         const std::string owner = object["owner"].toString().toStdString();
         if (!owner.empty()) project.ownerId = RsGxsId(owner);
+        for (const QJsonValue& former : object["formerOwners"].toArray()) project.formerOwnerIds.insert(RsGxsId(former.toString().toStdString()));
         mProjects.append(project);
     }
 }
@@ -1921,6 +1959,9 @@ bool BugSharePage::saveProjects(QString* error) const
         if (project.distribution == RsGxsCircleType::EXTERNAL) object["circle"] = QString::fromStdString(project.circleId.toStdString());
         if (project.distribution == RsGxsCircleType::NODES_GROUP) object["nodeGroup"] = QString::fromStdString(project.nodeGroupId.toStdString());
         if (!project.ownerId.isNull()) object["owner"] = QString::fromStdString(project.ownerId.toStdString());
+        QJsonArray formerOwners;
+        for (const RsGxsId& former : project.formerOwnerIds) formerOwners.append(QString::fromStdString(former.toStdString()));
+        if (!formerOwners.isEmpty()) object["formerOwners"] = formerOwners;
         if (!project.groupId.isNull()) object["groupId"] = idText(project.groupId);
         array.append(object);
     }

@@ -170,6 +170,18 @@ namespace rsbugshare
         }
     }
 
+    // Friends ask for the messages of a project only after it has changed. With another distribution they can get messages
+    // that were kept from them before, so they must ask again.
+    void p3BugShare::offerAfterNewDistribution(RsGxsNotify* change)
+    {
+        const auto* group = dynamic_cast<const RsGxsGroupChange*>(change);
+        if (!mNetwork || !group || change->getType() != RsGxsNotify::TYPE_UPDATED || !group->mOldGroupItem || !group->mNewGroupItem) return;
+        const RsGroupMetaData& before = group->mOldGroupItem->meta;
+        const RsGroupMetaData& after = group->mNewGroupItem->meta;
+        if (before.mCircleType == after.mCircleType && before.mCircleId == after.mCircleId && before.mInternalCircle == after.mInternalCircle) return;
+        mNetwork->RsGxsNetService::stampMsgServerUpdateTS(after.mGroupId);
+    }
+
     bool p3BugShare::markRead(const RsGxsGroupId& projectId, const std::vector<RsGxsMessageId>& messageIds)
     {
         // All are started before the first is waited for, so that GXS saves them together
@@ -203,6 +215,7 @@ namespace rsbugshare
         {
             // Statistics change often and are not shown
             changed = changed || change->getType() != RsGxsNotify::TYPE_STATISTICS_CHANGED;
+            offerAfterNewDistribution(change);
             delete change;
         }
         changes.clear();

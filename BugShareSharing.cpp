@@ -190,7 +190,7 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
                 unread = unread || change->unread;
                 continue;
             }
-            const bool full = change->authorId == project.ownerId || change->authorId == root->authorId;
+            const bool full = project.hasOwner(change->authorId) || change->authorId == root->authorId;
             if (!full && change->authorId.toStdString() != object["assigneeId"].toString().toStdString()) continue;
             if (full && change->fields.count(FIELD_DELETED)) deleted = true;
             const BugShareIssue before = withEpicId(object);

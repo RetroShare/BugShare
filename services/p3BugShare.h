@@ -36,6 +36,7 @@ namespace rsbugshare
     private:
         static uint32_t authenPolicy();
         void offerBugs(const RsGxsGroupId& projectId, rstime_t newest);
+        void offerAfterNewDistribution(RsGxsNotify* change);
 
         RsGxsNetService* mNetwork = nullptr;
     };

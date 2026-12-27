@@ -10,11 +10,13 @@ public:
     rsbugshare::BugShareProject project() const;
     void setProject(const rsbugshare::BugShareProject& project);
 private:
+    bool isShared() const;
     void updateChoosers();
     QString distributionError() const;
 
     Ui::BugShareProjectDialog* mUi;
-    bool mShared = false;
+    rsbugshare::BugShareProject mOriginal;
+    bool mOwnerChosen = false; // By the user, not by the chooser itself // The project that is edited
 };
 
 using BugShareProjectDialog = BugShareProjectDialog;

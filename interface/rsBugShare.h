@@ -20,6 +20,7 @@
 
 #include <list>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include "retroshare/rsevents.h"
@@ -45,6 +46,7 @@ namespace rsbugshare
     {
         RsGxsGroupId groupId; // Null while the project is only on this computer
         RsGxsId ownerId;
+        std::set<RsGxsId> formerOwnerIds; // Earlier identities of the owner, whose changes still count
         std::string name;
         std::string key;
         std::string description;
@@ -55,6 +57,16 @@ namespace rsbugshare
         RsGxsCircleType distribution = RsGxsCircleType::PUBLIC; // PUBLIC, EXTERNAL or NODES_GROUP
         RsGxsCircleId circleId; // For EXTERNAL
         RsNodeGroupId nodeGroupId; // For NODES_GROUP, only known to the owner
+
+        bool hasSameDistribution(const BugShareProject& other) const
+        {
+            return distribution == other.distribution && circleId == other.circleId && nodeGroupId == other.nodeGroupId;
+        }
+
+        bool hasOwner(const RsGxsId& id) const
+        {
+            return id == ownerId || formerOwnerIds.count(id) > 0;
+        }
 
         // Not sent to others
         bool own = false;

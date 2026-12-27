@@ -34,7 +34,8 @@ BugShare is a standalone bug-tracking plugin for RetroShare. It provides a proje
 
 A project is a GXS group. An issue is a message in that group, and every later change is a reply to it with the changed fields.
 
-- Choose the *Message distribution* when creating or editing a project: *Public*, *Restricted to Circle* or *Restricted node group*. This shares the project with its issues. The distribution of a shared project cannot be changed.
+- Choose the *Message distribution* when creating or editing a project: *Public*, *Restricted to Circle* or *Restricted node group*. This shares the project with its issues. The owner can change the distribution later with *Edit project*. Everybody keeps what they have received already.
+- The owner can also choose another of their own identities as the owner later. The changes made with the former identity stay valid.
 - In a project for a circle, the owner and the reporters must be members of the circle.
 - Projects of friends appear under *Other projects*. Subscribe to one to receive its issues.
 - Every subscriber can report issues. The project owner, the reporter and the assignee can change an issue. Only the project owner and the reporter can delete it.

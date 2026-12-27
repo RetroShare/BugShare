@@ -10,9 +10,37 @@
  *******************************************************************************/
 #include "services/rsBugShareItems.h"
 #include "serialiser/rstypeserializer.h"
+#include <sstream>
 
 namespace rsbugshare
 {
+    namespace
+    {
+        // The former owners are sent as an entry of the label colors. RetroShare cuts off unknown data at the end of a
+        // received project, so with a field of their own, older versions would pass on a project with a wrong signature.
+        // A label can not have a comma, and older versions skip the entry because it is no color.
+        const char* const FORMER_OWNERS = "former,owners";
+
+        std::string joinIds(const std::set<RsGxsId>& ids)
+        {
+            std::string text;
+            for (const RsGxsId& id : ids) text += (text.empty() ? "" : ",") + id.toStdString();
+            return text;
+        }
+
+        std::set<RsGxsId> splitIds(const std::string& text)
+        {
+            std::set<RsGxsId> ids;
+            std::istringstream stream(text);
+            for (std::string part; std::getline(stream, part, ',');)
+            {
+                const RsGxsId id(part);
+                if (!id.isNull()) ids.insert(id);
+            }
+            return ids;
+        }
+    }
+
     RsItem* RsGxsBugShareSerialiser::create_item(uint16_t service, uint8_t subtype) const
     {
         if (service != RS_SERVICE_TYPE_BUGSHARE) return nullptr;
@@ -31,7 +59,13 @@ namespace rsbugshare
         RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_NAME, project.name, "project.name");
         RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_KEY, project.key, "project.key");
         RsTypeSerializer::serial_process(job, context, TLV_TYPE_STR_DESCR, project.description, "project.description");
-        RsTypeSerializer::serial_process(job, context, project.labelColors, "project.labelColors");
+        std::map<std::string, std::string> labelColors = project.labelColors;
+        if (!project.formerOwnerIds.empty()) labelColors[FORMER_OWNERS] = joinIds(project.formerOwnerIds);
+        RsTypeSerializer::serial_process(job, context, labelColors, "project.labelColors");
+        if (job != RsGenericSerializer::DESERIALIZE) return;
+        project.formerOwnerIds = splitIds(labelColors[FORMER_OWNERS]);
+        labelColors.erase(FORMER_OWNERS);
+        project.labelColors = labelColors;
     }
 
     void RsGxsBugShareBugItem::clear()
