@@ -8,14 +8,22 @@ BugShare is built together with the RetroShare plugins. Its folder must be `plug
 
 ### qmake
 
-The project file is `BugShare.pro`. From a configured RetroShare build environment, run qmake again and build the plugin with the normal RetroShare build command.
+The project file is `BugShare.pro`. The commands are in the [README](../README.md#build-and-install). Run `qmake` again after `BugShare.pro` has changed. On Windows, RetroShare must be built first, because the plugin is linked against it.
 
 ### CMake
 
 The project file is `CMakeLists.txt`. There are two ways to use it:
 
 - Add `add_subdirectory(BugShare)` to `plugins/CMakeLists.txt` to build it with RetroShare.
-- Build it on its own. On Windows this needs `-DRS_BUILD_DIR=<RetroShare's CMake build directory>`.
+- Build it on its own with the commands below. On Windows the first one also needs `-DRS_BUILD_DIR=<RetroShare's CMake build directory>`.
+
+```bash
+cd ${YOUR_DIR}/RetroShare/plugins/BugShare
+cmake -B build
+cmake --build build
+```
+
+The plugin is then in `build/plugins`, with the name `libBugShare`.
 
 `RS_USE_CALENDAR` must have the same value as in the RetroShare build, or the plugin crashes at startup. It is on by default.
 
