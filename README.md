@@ -31,6 +31,7 @@ The plugin is built in the `lib` folder. Copy it to the extensions folder of Ret
 | --- | --- | --- |
 | Windows | `lib/BugShare.dll` | `%APPDATA%\RetroShare\extensions6`, or `Data\extensions6` in the portable version |
 | Linux | `lib/libBugShare.so` | `~/.retroshare/extensions6` |
+| macOS | `lib/libBugShare.dylib` | `~/.retroshare/extensions6` |
 
 Allow the plugin if RetroShare asks for it. You will see the BugShare logo in the main toolbar. For CMake, see [Technical information](docs/Technical.md#building).
 
