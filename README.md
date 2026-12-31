@@ -4,6 +4,8 @@
 
 BugShare is a bug tracker for [RetroShare](https://github.com/RetroShare/RetroShare). Collect bugs, tasks and ideas in projects, and work on them together with your friends, without a server.
 
+![Issues list of BugShare](docs/images/bugshare-issues.png)
+
 ## What you can do
 
 - **Issues:** Report bugs, features and tasks, and give them a status, a priority, labels and an assignee.
