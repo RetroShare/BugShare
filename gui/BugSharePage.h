@@ -103,8 +103,12 @@ private:
     void markOpenIssueRead();
     void markIssueRead(const BugShareIssue& issue);
     void markAllRead();
-    void shareProject();
+    void shareProject(int index);
+    // Adds the chosen colors of the labels that the project uses. Returns false if it has all of them already.
+    bool addLabelColors(rsbugshare::BugShareProject& project) const;
+    void shareNewLabelColors(int index);
     void publishIssues();
+    void showPublishProblems();
     void publishChange(const BugShareIssue& before, const BugShareIssue& after);
     // view is the one the comment was written in
     void publishComment(const BugShareIssue& issue, const BugShareActivity& comment, BugShareActivityView* view = nullptr);
@@ -155,6 +159,9 @@ private:
     bool mPublishingIssue = false;
     bool mLoadedOnce = false;
     QSet<QString> mPublishingProjects; // Keys
+    QSet<QString> mChangedProjects; // Keys of those that were changed while they were being published
+    QSet<QString> mSkippedIssues; // Issues that could not be published, by issueName()
+    QStringList mPublishProblems; // Not shown yet
     QList<rsbugshare::BugShareProject> mProjects;
     QList<BugShareNavigationItem*> mProjectButtons; // Same order as mProjects
     QHash<QString, QSet<QString>> mUnread; // IDs of the unread issues by project ID

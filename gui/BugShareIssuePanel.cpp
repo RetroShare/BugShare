@@ -106,8 +106,10 @@ void BugShareIssuePanel::setPermissions(bool canEdit, bool canDelete)
         field->setEnabled(canEdit);
     }
     mUi->permissionLabel->setVisible(!canEdit);
+    mUi->sizeLabel->setVisible(canEdit);
     mUi->saveButton->setVisible(canEdit);
     mUi->deleteButton->setVisible(canDelete);
+    mUi->deleteButton->setText(mIssue.id.isEmpty() ? tr("Delete") : tr("Hide for everyone"));
     updateButtons();
 }
 
@@ -145,8 +147,10 @@ void BugShareIssuePanel::updateReporter()
 
 void BugShareIssuePanel::updateButtons()
 {
-    mUi->saveButton->setEnabled(isModified());
-    mUi->epicChooser->setEnabled(mCanEdit && !issue().isEpic());
+    const BugShareIssue edited = issue();
+    const bool fits = BugShareIndicators::showSize(mUi->sizeLabel, originalIssue(), edited);
+    mUi->saveButton->setEnabled(fits && edited.toJson() != mShown);
+    mUi->epicChooser->setEnabled(mCanEdit && !edited.isEpic());
 }
 
 void BugShareIssuePanel::selectValue(QComboBox* combo, const QString& value)

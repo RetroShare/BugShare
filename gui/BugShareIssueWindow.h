@@ -21,7 +21,7 @@ public:
     explicit BugShareIssueWindow(const std::function<bool()>& save);
     BugShareIssuePanel* panel() const;
     BugShareActivityView* activityView() const;
-    // Closes the window without a question about unsaved changes
+    // Closes the window without a question about unsaved changes. An open message box of the window is closed first.
     void discard();
 signals:
     void activated();

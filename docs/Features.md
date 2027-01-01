@@ -11,9 +11,10 @@
 
 - Choose the type of an issue: Bug, Feature, Task or Epic, each with a colored icon.
 - Set the summary, description, status, priority, severity, assignee, labels, start date, due date and epic.
+- See below the description how much you can still write. RetroShare does not send messages above 199,000 bytes, so a longer issue can not be saved.
 - Assign an issue to one of your own identities or a contact, found by name or ID, or leave it unassigned.
 - Add labels as colored tags. You can change the color of every label.
-- Open an issue beside the Issues list or the Board to edit it, change its status or delete it. A right click in the Issues list opens it in a window of its own.
+- Open an issue beside the Issues list or the Board to edit it, change its status, if it is shared, hide it for everyone. A right click in the Issues list opens it in a window of its own.
 
 ### Issues list
 
@@ -59,7 +60,9 @@ In a project for a circle, the owner, the reporters and the assignees must be me
 | Report issues | Yes | Yes | Yes | Yes |
 | Comment | Yes | Yes | Yes | Yes |
 | Change an issue | Yes | Yes | Yes | No |
-| Delete an issue | Yes | Yes | No | No |
+| Hide an issue for everyone | Yes | Yes | No | No |
+
+A shared issue cannot be deleted, because RetroShare keeps its messages. Hiding it cannot be undone. An issue that is not shared yet is really deleted.
 
 Only the author can edit a comment. Comments cannot be deleted, and the earlier text of an edited comment stays in the network.
 

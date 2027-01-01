@@ -213,6 +213,11 @@ namespace
         return RsGxsId();
     }
 
+    QString issueName(const BugShareIssue& issue)
+    {
+        return issue.projectId + "/" + issue.key;
+    }
+
     RsGxsId toId(const QString& id)
     {
         return id.isEmpty() ? RsGxsId() : RsGxsId(id.toStdString());
@@ -1130,21 +1135,36 @@ void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, 
     }
 }
 
-// Publishes the open project, or its changes if it is already shared
-void BugSharePage::shareProject()
+bool BugSharePage::addLabelColors(rsbugshare::BugShareProject& project) const
 {
-    if (mActiveProject < 0) return;
-    rsbugshare::BugShareProject& project = mProjects[mActiveProject];
-    const QString key = activeProjectKey();
-    if (mPublishingProjects.contains(key)) return;
+    bool changed = false;
     const QHash<QString, QColor> colors = BugShareLabels::instance()->chosenColors();
-    for (const BugShareIssue& issue : mStore.all())
+    for (const BugShareIssue& issue : mStore.all(idText(project.groupId), QString::fromStdString(project.key)))
     {
         for (const QString& label : BugShareLabels::split(issue.labels))
         {
             const auto color = colors.constFind(label.toLower());
-            if (color != colors.constEnd()) project.labelColors[label.toLower().toStdString()] = color.value().name().toStdString();
+            if (color == colors.constEnd()) continue;
+            std::string& shared = project.labelColors[label.toLower().toStdString()];
+            const std::string chosen = color.value().name().toStdString();
+            changed = changed || shared != chosen;
+            shared = chosen;
         }
+    }
+    return changed;
+}
+
+// Publishes a project, or its changes if it is already shared
+void BugSharePage::shareProject(int index)
+{
+    if (index < 0 || index >= mProjects.size()) return;
+    rsbugshare::BugShareProject& project = mProjects[index];
+    const QString key = QString::fromStdString(project.key);
+    addLabelColors(project);
+    if (mPublishingProjects.contains(key))
+    {
+        mChangedProjects.insert(key); // Published again as soon as the running one is done
+        return;
     }
 
     const bool isNew = project.groupId.isNull();
@@ -1152,7 +1172,23 @@ void BugSharePage::shareProject()
     mExchange->publishProject(project, [this, key, isNew](const QString& projectId)
     {
         mPublishingProjects.remove(key);
+        const bool changed = mChangedProjects.remove(key);
         if (mActiveProject >= 0 && mView == ViewCode) refresh(); // Another repository can be chosen again
+        // The next one also has the changes of this one, so it does not matter if this one failed
+        const auto shareAgain = [this, key]()
+        {
+            for (int i = 0; i < mProjects.size(); ++i)
+            {
+                if (!mProjects[i].own || QString::fromStdString(mProjects[i].key) != key) continue;
+                shareProject(i);
+                return;
+            }
+        };
+        if (changed && !isNew)
+        {
+            shareAgain();
+            return;
+        }
         if (projectId.isEmpty())
         {
             QMessageBox::warning(this, tr("Share project"), isNew ? tr("%1 could not be shared and is only on this computer. Edit the project to try again.").arg(key) : tr("The changes of %1 could not be shared.").arg(key));
@@ -1170,20 +1206,27 @@ void BugSharePage::shareProject()
             rsbugshare::BugShareProject& candidate = mProjects[i];
             if (!candidate.groupId.isNull() || QString::fromStdString(candidate.key) != key) continue;
             candidate.groupId = RsGxsGroupId(projectId.toStdString());
-            candidate.own = candidate.subscribed = true;
+            candidate.own = candidate.subscribed = candidate.shared = true;
             QString error;
             if (!saveProjects(&error) || !mStore.shareProject(key, projectId, &error)) QMessageBox::warning(this, tr("Share project"), error);
             if (i == mActiveProject) selectActiveProject();
             break;
         }
+        if (changed) shareAgain();
         publishIssues();
     });
 }
 
 void BugSharePage::shareLabelColors()
 {
-    if (mActiveProject < 0 || !mProjects[mActiveProject].own || mProjects[mActiveProject].groupId.isNull()) return;
-    shareProject();
+    shareNewLabelColors(mActiveProject);
+}
+
+// A color can be chosen before the issue with its label is saved, so this is also called after saving
+void BugSharePage::shareNewLabelColors(int index)
+{
+    if (index < 0 || !mProjects[index].own || mProjects[index].groupId.isNull()) return;
+    if (addLabelColors(mProjects[index])) shareProject(index);
 }
 
 RsGxsId BugSharePage::reporterFor(const BugShareIssue& issue) const
@@ -1236,24 +1279,39 @@ RsGxsId BugSharePage::authorFor(const BugShareIssue& issue) const
     return author.isNull() ? firstOwnId(QList<RsGxsId>(allowed.begin(), allowed.end())) : author;
 }
 
-// Publishes the new issues of shared projects one after the other, because an issue needs the ID of its epic
+// Publishes the new issues of shared projects one after the other, because an issue needs the ID of its epic.
+// An issue that can not be published does not stop the others, except for those of an epic.
 void BugSharePage::publishIssues()
 {
     if (mPublishingIssue) return;
     for (const BugShareIssue& issue : mStore.unpublishedIssues())
     {
+        const QString name = issueName(issue);
+        if (BugShareSharing::remainingBytes(issue) < 0)
+        {
+            // changeIssue() publishes it when the user has shortened it
+            if (!mSkippedIssues.contains(name)) mPublishProblems.append(tr("%1 is too large for a message of RetroShare. Shorten its description by %2 bytes to share it.").arg(issue.key).arg(-BugShareSharing::remainingBytes(issue)));
+            mSkippedIssues.insert(name);
+            continue;
+        }
+        if (mSkippedIssues.contains(name)) continue;
+        BugShareIssue epic = issue;
+        epic.key = issue.epicKey;
+        if (!issue.epicKey.isEmpty() && mSkippedIssues.contains(issueName(epic))) continue;
         rsbugshare::BugShareBug bug;
         bug.authorId = reporterFor(issue);
         if (bug.authorId.isNull()) continue;
         bug.projectId = RsGxsGroupId(issue.projectId.toStdString());
         bug.fields = BugShareSharing::newFields(issue, mStore.publishedId(issue.projectId, issue.epicKey));
         mPublishingIssue = true;
-        mExchange->publishBug(bug, [this, issue](const QString& id)
+        mExchange->publishBug(bug, [this, issue, name](const QString& id)
         {
             mPublishingIssue = false;
             if (id.isEmpty())
             {
-                QMessageBox::warning(this, tr("BugShare"), tr("%1 could not be shared yet. BugShare tries again after the next start.").arg(issue.key));
+                mSkippedIssues.insert(name);
+                mPublishProblems.append(tr("%1 could not be shared yet. BugShare tries again after the next start.").arg(issue.key));
+                publishIssues();
                 return;
             }
             BugShareIssue sent = issue;
@@ -1273,6 +1331,15 @@ void BugSharePage::publishIssues()
         });
         return;
     }
+    // Later, because a message must not stop what the page is doing now
+    if (!mPublishProblems.isEmpty()) QTimer::singleShot(0, this, &BugSharePage::showPublishProblems);
+}
+
+void BugSharePage::showPublishProblems()
+{
+    const QStringList problems = mPublishProblems;
+    mPublishProblems.clear();
+    if (!problems.isEmpty()) QMessageBox::warning(this, tr("BugShare"), problems.join("\n\n"));
 }
 
 void BugSharePage::publishChange(const BugShareIssue& before, const BugShareIssue& after)
@@ -1419,7 +1486,7 @@ void BugSharePage::createProject()
         }
         showProjectButtons();
         openProject(mProjects.size() - 1);
-        if (project.shared) shareProject();
+        if (project.shared) shareProject(mActiveProject);
         return;
     }
 }
@@ -1471,6 +1538,14 @@ void BugSharePage::editProject()
             if (newDistribution) setDistribution(project, edited);
         }
     }
+    if (mActiveProject < 0) return;
+    // It can have been published while the question above was open
+    const rsbugshare::BugShareProject& current = mProjects[mActiveProject];
+    if (project.groupId.isNull() && !current.groupId.isNull())
+    {
+        project.groupId = current.groupId;
+        project.own = project.subscribed = project.shared = true;
+    }
     mProjects[mActiveProject] = project;
     QString error;
     if (!saveProjects(&error))
@@ -1481,7 +1556,7 @@ void BugSharePage::editProject()
     }
     showProjectHeader();
     showProjectButtons();
-    if (project.shared) shareProject();
+    if (project.shared) shareProject(mActiveProject);
 }
 
 void BugSharePage::openProject(int index)
@@ -1611,7 +1686,7 @@ void BugSharePage::chooseRepository(const QString& choice)
         refresh();
         return;
     }
-    if (project.shared && (project.repositoryId != previous.repositoryId || project.repositoryName != previous.repositoryName)) shareProject();
+    if (project.shared && (project.repositoryId != previous.repositoryId || project.repositoryName != previous.repositoryName)) shareProject(mActiveProject);
     mRepositories->removeLocalChoice(project); // Shows the choice
 }
 
@@ -1773,11 +1848,11 @@ void BugSharePage::newIssue()
     createIssue(dialog);
 }
 
-// Somebody else deleted the issue while the user was editing it
+// Somebody else hid the issue for everyone while the user was editing it
 void BugSharePage::keepDeletedIssue(const BugShareIssue& edited)
 {
     if (indexOfProject(edited.projectId) < 0) return;
-    if (QMessageBox::question(this, tr("Issue deleted"), tr("%1 was deleted while you were editing it. Create a new issue with your text?").arg(edited.key)) != QMessageBox::Yes) return;
+    if (QMessageBox::question(this, tr("Issue hidden"), tr("%1 was hidden for everyone while you were editing it. Create a new issue with your text?").arg(edited.key)) != QMessageBox::Yes) return;
     // It can be edited in a window while another project is open
     const int project = indexOfProject(edited.projectId);
     if (project < 0 || (project != mActiveProject && !leaveIssue())) return;
@@ -1799,6 +1874,7 @@ void BugSharePage::createIssue(BugShareIssueDialog& dialog)
             if (!mSelectedKey.isEmpty()) openIssue(mSelectedKey);
             updateWindows();
             publishIssues();
+            shareNewLabelColors(mActiveProject);
             return;
         }
         QMessageBox::warning(this, tr("BugShare"), error);
@@ -1812,13 +1888,25 @@ bool BugSharePage::saveIssue()
     return true;
 }
 
+// A shared issue is only hidden, because its messages cannot be deleted from the network
 void BugSharePage::deleteIssue(const BugShareIssue& version, QWidget* parent)
 {
-    if (QMessageBox::question(parent, tr("Delete issue"), tr("Delete %1 permanently?").arg(version.key)) != QMessageBox::Yes) return;
     BugShareIssue issue;
+    const bool shared = findCurrent(version, issue) ? !issue.id.isEmpty() : !version.id.isEmpty();
+    const QString title = shared ? tr("Hide issue") : tr("Delete issue");
+    const QString question = shared
+        ? tr("Hide %1 for everyone? This cannot be undone. Its messages stay in the RetroShare network.").arg(version.key)
+        : tr("Delete %1 permanently?").arg(version.key);
+    if (QMessageBox::question(parent, title, question) != QMessageBox::Yes) return;
     if (!findCurrent(version, issue))
     {
-        QMessageBox::warning(parent, tr("BugShare"), tr("The selected issue no longer exists."));
+        QMessageBox::warning(parent, tr("BugShare"), version.id.isEmpty() ? tr("The selected issue no longer exists.") : tr("The selected issue was hidden."));
+        return;
+    }
+    if (!shared && !issue.id.isEmpty())
+    {
+        // It was shared while the question was open
+        deleteIssue(issue, parent);
         return;
     }
     const RsGxsId author = editorFor(issue, true);
@@ -1880,7 +1968,7 @@ bool BugSharePage::changeIssue(const BugShareIssue& before, const BugShareIssue&
     BugShareIssue current;
     if (!findCurrent(before, current))
     {
-        QMessageBox::warning(parent, tr("BugShare"), tr("The selected issue no longer exists."));
+        QMessageBox::warning(parent, tr("BugShare"), before.id.isEmpty() ? tr("The selected issue no longer exists.") : tr("The selected issue was hidden."));
         return false;
     }
     if (!current.id.isEmpty() && editorFor(current).isNull())
@@ -1901,7 +1989,14 @@ bool BugSharePage::changeIssue(const BugShareIssue& before, const BugShareIssue&
         return false;
     }
     if (!current.id.isEmpty()) publishChange(current, issue);
+    else if (!current.projectId.isEmpty() && BugShareSharing::remainingBytes(current) < 0 && BugShareSharing::remainingBytes(issue) >= 0)
+    {
+        // It was too large to be shared until now
+        mSkippedIssues.remove(issueName(issue));
+        publishIssues();
+    }
     showChange();
+    if (current.labels != issue.labels) shareNewLabelColors(projectOf(issue));
     return true;
 }
 

@@ -32,6 +32,9 @@ namespace
     const char* const FIELD_EDITED_TEXT = "editedComment";
     const char* const FIELD_EDIT_NUMBER = "editNumber";
     const int MAX_REVISION = 1000000000;
+    // RetroShare's MAX_ALLOWED_GXS_MESSAGE_SIZE in gxs/rsgxsnetservice.cc. Larger messages are saved, but friends never get them.
+    const int MAX_MESSAGE_SIZE = 199000;
+    const int MESSAGE_OVERHEAD = 1000; // More than enough for the headers and the names and lengths of the fields
 
     QString field(const BugShareBug& bug, const char* name)
     {
@@ -125,6 +128,20 @@ std::map<std::string, std::string> BugShareSharing::changedFields(const BugShare
     if (before.epicKey != after.epicKey) fields[FIELD_EPIC_ID] = epicId.toStdString();
     if (!fields.empty()) fields[FIELD_REVISION] = std::to_string(qMin(before.revision, MAX_REVISION - 1) + 1);
     return fields;
+}
+
+int BugShareSharing::remainingBytes(const BugShareIssue& issue)
+{
+    // The size in UTF-8 counts, in which many letters need more than one byte
+    qint64 size = MESSAGE_OVERHEAD;
+    for (const auto& field : newFields(issue, QString())) size += static_cast<qint64>(field.second.size());
+    return static_cast<int>(MAX_MESSAGE_SIZE - size);
+}
+
+bool BugShareSharing::isTooLarge(const BugShareIssue& before, const BugShareIssue& after)
+{
+    const int remaining = remainingBytes(after);
+    return remaining < 0 && remaining < remainingBytes(before);
 }
 
 std::map<std::string, std::string> BugShareSharing::deletedFields(const BugShareIssue& issue)
@@ -252,9 +269,9 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
             for (BugShareActivity::Change& change : activity.changes)
             {
                 if (change.field != "epicKey") continue;
-                // The epic can be deleted meanwhile
-                if (!change.from.isEmpty()) change.from = keys.value(change.from, QCoreApplication::translate("BugShareActivity", "a deleted epic"));
-                if (!change.to.isEmpty()) change.to = keys.value(change.to, QCoreApplication::translate("BugShareActivity", "a deleted epic"));
+                // The epic can be hidden meanwhile
+                if (!change.from.isEmpty()) change.from = keys.value(change.from, QCoreApplication::translate("BugShareActivity", "a hidden epic"));
+                if (!change.to.isEmpty()) change.to = keys.value(change.to, QCoreApplication::translate("BugShareActivity", "a hidden epic"));
             }
         }
     }

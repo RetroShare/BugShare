@@ -11,6 +11,7 @@
 #include "BugShareIssuePanel.h"
 #include "BugShareSettings.h"
 #include <QCloseEvent>
+#include <QDialog>
 #include <QIcon>
 #include <QMessageBox>
 #include <QScrollArea>
@@ -73,6 +74,14 @@ BugShareActivityView* BugShareIssueWindow::activityView() const
 void BugShareIssueWindow::discard()
 {
     mDiscard = true;
+    for (QDialog* dialog : findChildren<QDialog*>())
+    {
+        if (!dialog->isVisible()) continue;
+        // The function that shows the message box is still running and needs the window. Queued, so that it can end first.
+        connect(dialog, &QObject::destroyed, this, &BugShareIssueWindow::discard, Qt::QueuedConnection);
+        dialog->reject();
+        return;
+    }
     close();
 }
 

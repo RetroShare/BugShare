@@ -23,6 +23,10 @@ namespace BugShareSharing
     std::map<std::string, std::string> newFields(const BugShareIssue& issue, const QString& epicId);
     // Fields that differ, empty if there are none
     std::map<std::string, std::string> changedFields(const BugShareIssue& before, const BugShareIssue& after, const QString& epicId);
+    // Bytes that can still be added to the issue, for example to its description. Negative if it is too large for one message of RetroShare.
+    int remainingBytes(const BugShareIssue& issue);
+    // True if the change makes an issue too large. An issue that was too large before can still get shorter or get another status.
+    bool isTooLarge(const BugShareIssue& before, const BugShareIssue& after);
     std::map<std::string, std::string> deletedFields(const BugShareIssue& issue);
     std::map<std::string, std::string> commentFields(const BugShareActivity& comment);
     // comment has the new text already

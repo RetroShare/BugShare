@@ -11,6 +11,8 @@
 #include <QIcon>
 #include <QPalette>
 #include <QStyledItemDelegate>
+class QLabel;
+struct BugShareIssue;
 
 // Arrow icons for the priorities and colored tags for the statuses
 namespace BugShareIndicators
@@ -23,6 +25,8 @@ namespace BugShareIndicators
     // Text color that suits a tag of this color
     QColor statusTextColor(const QColor& background);
     void setStatusColor(const QString& status, const QColor& color);
+    // Shows how many bytes can still be added to the issue, or that it is too large. Returns false if it must not be saved.
+    bool showSize(QLabel* label, const BugShareIssue& before, const BugShareIssue& after);
     // Width of a column that has room for every status
     int statusWidth(const QFont& font);
 }

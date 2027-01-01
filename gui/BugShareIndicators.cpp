@@ -9,7 +9,10 @@
 #include "BugShareIndicators.h"
 #include "BugShareIssue.h"
 #include "BugShareSettings.h"
+#include "BugShareSharing.h"
 #include <QApplication>
+#include <QLabel>
+#include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
 #include <cmath>
@@ -163,6 +166,17 @@ void BugShareIndicators::setStatusColor(const QString& status, const QColor& col
         if (status == QLatin1String(colors.status)) isDefault = color == colors.background || color == colors.darkBackground;
     }
     if (isDefault) BugShareSettings::settings().remove(statusSetting(status)); else BugShareSettings::settings().setValue(statusSetting(status), color.name());
+}
+
+bool BugShareIndicators::showSize(QLabel* label, const BugShareIssue& before, const BugShareIssue& after)
+{
+    const int remaining = BugShareSharing::remainingBytes(after);
+    const QLocale locale;
+    label->setText(remaining >= 0 ? QCoreApplication::translate("BugShareIndicators", "%1 bytes remain for the description.").arg(locale.toString(remaining))
+        : QCoreApplication::translate("BugShareIndicators", "Too long for a RetroShare message. Remove %1 bytes.").arg(locale.toString(-remaining)));
+    // Red can be read on light and dark backgrounds in this tone
+    label->setStyleSheet(remaining >= 0 ? QString() : QString("color: #e2483d;"));
+    return !BugShareSharing::isTooLarge(before, after);
 }
 
 int BugShareIndicators::statusWidth(const QFont& font)

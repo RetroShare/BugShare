@@ -24,6 +24,10 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<
     connect(mUi->typeCombo, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this, [this]() { mUi->epicChooser->setEnabled(!issue().isEpic()); });
     mUi->assigneeChooser->setCircleMembers(circleMembers);
     mUi->reporterChooser->loadIds(IDCHOOSER_ID_REQUIRED, RsGxsId());
+    connect(mUi->summaryEdit, &QLineEdit::textChanged, this, &BugShareIssueDialog::updateSize);
+    connect(mUi->labelsChooser, &BugShareLabelChooser::labelsChanged, this, &BugShareIssueDialog::updateSize);
+    connect(mUi->descriptionEdit, &QTextEdit::textChanged, this, &BugShareIssueDialog::updateSize);
+    updateSize();
     connect(mUi->cancelButton, &QPushButton::clicked, this, &QDialog::reject);
     connect(mUi->createButton, &QPushButton::clicked, this, [this, circleMembers]()
     {
@@ -48,6 +52,12 @@ BugShareIssueDialog::BugShareIssueDialog(const QString& projectKey, const QList<
         accept();
     });
 }
+// An issue that RetroShare could not send can not be created
+void BugShareIssueDialog::updateSize()
+{
+    mUi->createButton->setEnabled(BugShareIndicators::showSize(mUi->sizeLabel, BugShareIssue(), issue()));
+}
+
 void BugShareIssueDialog::setIssue(const BugShareIssue& issue)
 {
     const auto select = [](QComboBox* combo, const QString& value)

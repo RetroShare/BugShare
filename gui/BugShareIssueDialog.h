@@ -22,6 +22,7 @@ public:
     void setIssue(const BugShareIssue& issue);
     BugShareIssue issue() const;
 private:
+    void updateSize();
     Ui::BugShareIssueDialog* mUi;
     QString mProjectKey;
 };

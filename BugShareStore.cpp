@@ -10,6 +10,7 @@
  *******************************************************************************/
 #include "BugShareStore.h"
 #include "BugShareFile.h"
+#include "BugShareSharing.h"
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -20,14 +21,15 @@ namespace
     const char* const ISSUES_FILE = "bugshare_issues.json";
     const char* const ACTIVITIES = "activities";
     const char* const DELETED_FILE = "bugshare_deleted.json";
-    const int MAX_SHARED_SIZE = 150000; // Bytes. GXS refuses messages above 256 KB.
 
-    bool isValid(const BugShareIssue& issue, QString* error)
+    // previous is the issue before the change, or an empty one if the issue is new
+    bool isValid(const BugShareIssue& previous, const BugShareIssue& issue, QString* error)
     {
         QString problem;
         if (issue.summary.trimmed().isEmpty()) problem = QObject::tr("Summary is required.");
         else if (issue.startDate.isValid() && issue.dueDate.isValid() && issue.dueDate < issue.startDate) problem = QObject::tr("The due date is before the start date.");
-        else if (!issue.projectId.isEmpty() && QJsonDocument(issue.toJson()).toJson().size() > MAX_SHARED_SIZE) problem = QObject::tr("The description is too long to be shared.");
+        // Also in projects that are not shared, because they can be shared later
+        else if (BugShareSharing::isTooLarge(previous, issue)) problem = QObject::tr("The issue is too large for a message of RetroShare. Shorten the description by %1 bytes.").arg(-BugShareSharing::remainingBytes(issue));
         if (error && !problem.isEmpty()) *error = problem;
         return problem.isEmpty();
     }
@@ -111,7 +113,7 @@ bool BugShareStore::add(BugShareIssue issue, QString* error)
 {
     issue.projectId = mProjectId;
     issue.projectKey = mProjectKey;
-    if (!isValid(issue, error)) return false;
+    if (!isValid(BugShareIssue(), issue, error)) return false;
     issue.key = nextKey(mProjectId, mProjectKey);
     issue.created = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     issue.updated = issue.created;
@@ -124,7 +126,6 @@ bool BugShareStore::add(BugShareIssue issue, QString* error)
 
 bool BugShareStore::update(const BugShareIssue& issue, QString* error)
 {
-    if (!isValid(issue, error)) return false;
     const int index = indexOf(issue.projectId, issue.projectKey, issue.key);
     if (index < 0)
     {
@@ -132,6 +133,7 @@ bool BugShareStore::update(const BugShareIssue& issue, QString* error)
         return false;
     }
     const BugShareIssue previous = mIssues[index];
+    if (!isValid(previous, issue, error)) return false;
     mIssues[index] = issue;
     mIssues[index].updated = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     if (!issue.id.isEmpty() || save(error)) return true;

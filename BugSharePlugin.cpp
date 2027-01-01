@@ -26,8 +26,9 @@ extern "C"
 {
     void *RETROSHARE_PLUGIN_provide()
     {
-        static BugSharePlugin p;
-        return &p;
+        // RetroShare deletes the plugin when it closes, so it must be made with new
+        static BugSharePlugin *p = new BugSharePlugin();
+        return p;
     }
     uint32_t RETROSHARE_PLUGIN_revision = 0;
     uint32_t RETROSHARE_PLUGIN_api = RS_PLUGIN_API_VERSION;
