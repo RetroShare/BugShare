@@ -110,6 +110,30 @@ add_library(BugShare MODULE
     ${BUGSHARE_RESOURCES}
 )
 
+# Version numbers are in bugshare_version.h.in; the git commit is read here.
+set(BUGSHARE_GIT_REV 0000000)
+find_package(Git QUIET)
+if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git/HEAD")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                    OUTPUT_VARIABLE BUGSHARE_GIT_HEAD OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET)
+    # Git may refuse the folder (a clone owned by another user): the default stays.
+    # Seven digits exactly: the number has to fit an int.
+    if(BUGSHARE_GIT_HEAD MATCHES "^[0-9a-f]+$")
+        string(SUBSTRING "${BUGSHARE_GIT_HEAD}" 0 7 BUGSHARE_GIT_REV)
+    endif()
+    # re-run CMake after a commit, pull or checkout
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${CMAKE_CURRENT_SOURCE_DIR}/.git/HEAD" "${CMAKE_CURRENT_SOURCE_DIR}/.git/logs/HEAD")
+endif()
+# The template uses qmake's $$BUGSHARE_GIT_REV syntax
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/bugshare_version.h.in" BUGSHARE_VERSION_H)
+string(REPLACE "$$BUGSHARE_GIT_REV" "${BUGSHARE_GIT_REV}" BUGSHARE_VERSION_H "${BUGSHARE_VERSION_H}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/bugshare_version.h.tmp" "${BUGSHARE_VERSION_H}")
+configure_file("${CMAKE_CURRENT_BINARY_DIR}/bugshare_version.h.tmp"
+               "${CMAKE_CURRENT_BINARY_DIR}/bugshare_version.h" COPYONLY)
+
 set_target_properties(BugShare PROPERTIES
     PREFIX "lib"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
@@ -173,6 +197,7 @@ target_compile_options(BugShare PRIVATE
 
 target_include_directories(BugShare PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_BINARY_DIR}   # generated bugshare_version.h
     ${RS_SUPERPROJECT_ROOT}/libretroshare/src
     ${RS_SUPERPROJECT_ROOT}/retroshare-gui/src
     ${RS_SUPERPROJECT_ROOT}/retroshare-gui/src/retroshare-gui

@@ -18,6 +18,9 @@ qrc_*.cpp
 *.exe
 obj*
 
+# Generated from bugshare_version.h.in (in-source builds)
+bugshare_version.h
+
 # Local build directories
 debug/
 release/

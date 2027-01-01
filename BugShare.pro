@@ -7,6 +7,18 @@ TARGET = BugShare
 
 INCLUDEPATH += ../../retroshare-gui/src/retroshare-gui ../../libretroshare/src . $$PWD
 
+# Version numbers are in bugshare_version.h.in; the git commit is read here.
+BUGSHARE_GIT_REV = 0000000
+exists($$PWD/.git/HEAD) {
+    BUGSHARE_GIT_SHA = $$cat($$PWD/.git/HEAD)
+    contains(BUGSHARE_GIT_SHA, "ref:"): BUGSHARE_GIT_SHA = $$cat($$PWD/.git/$$last(BUGSHARE_GIT_SHA))
+    !isEmpty(BUGSHARE_GIT_SHA): BUGSHARE_GIT_REV = $$str_member($$BUGSHARE_GIT_SHA, 0, 6)
+    # re-run qmake on the next "make" after a commit, pull or checkout
+    QMAKE_INTERNAL_INCLUDED_FILES += $$PWD/.git/HEAD $$PWD/.git/logs/HEAD
+}
+QMAKE_SUBSTITUTES += bugshare_version.h.in
+INCLUDEPATH += $$OUT_PWD
+
 SOURCES = BugSharePlugin.cpp \
           BugShareActivity.cpp \
           BugShareFile.cpp \

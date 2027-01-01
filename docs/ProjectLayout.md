@@ -9,6 +9,7 @@
 | File | Purpose |
 | --- | --- |
 | `BugShare.pro`, `CMakeLists.txt` | Project files for qmake and CMake |
+| `bugshare_version.h.in` | Version number of BugShare; `bugshare_version.h` is generated from it |
 | `BugShare_images.qrc` | Images that are built into the plugin |
 | `BugSharePlugin.*` | RetroShare plugin entry point |
 | `BugShareActivity.*` | Comments and changes of an issue, and their texts |

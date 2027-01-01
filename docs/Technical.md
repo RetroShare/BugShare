@@ -31,6 +31,10 @@ The plugin is then in `build/plugins`, with the name `libBugShare`.
 
 Add a new source file to both `BugShare.pro` and `CMakeLists.txt`, one file per line.
 
+### Version number
+
+The version number is in `bugshare_version.h.in`. Change it there for a new version. qmake or CMake adds the git commit and writes `bugshare_version.h`, which must not be edited. RetroShare shows the version in its plugin settings, and the About box of BugShare shows it with the commit.
+
 ## Sharing through GXS
 
 A shared project is a GXS group. An issue is a message in that group, and every later change is a reply to it with the changed fields. A comment is a reply too.

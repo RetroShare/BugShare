@@ -20,6 +20,7 @@
 #include <QMessageBox>
 #include <QIcon>
 #include <cstdlib>
+#include "bugshare_version.h" // generated from bugshare_version.h.in
 
 extern "C"
 {
@@ -51,7 +52,14 @@ void BugSharePlugin::setInterfaces(RsPlugInInterfaces& interfaces)
 {
     mNxsMgr = interfaces.mRsNxsNetMgr; mGixs = interfaces.mGxsIdService; mCircles = interfaces.mGxsCirlces; mIds = interfaces.mGxsIdService; mPgp = interfaces.mPgpAuxUtils; mGxsDir = interfaces.mGxsDir;
 }
-void BugSharePlugin::getPluginVersion(int& a,int& b,int& c,int& d)const{a=0;b=1;c=0;d=0;}
+// BugShare's own version. svn_rev carries the first 7 hex digits of the git commit, like in RetroChess.
+void BugSharePlugin::getPluginVersion(int& major, int& minor, int& build, int& svn_rev) const
+{
+    major = BUGSHARE_VERSION_MAJOR;
+    minor = BUGSHARE_VERSION_MINOR;
+    build = BUGSHARE_VERSION_BUILD;
+    svn_rev = BUGSHARE_GIT_REV_NUM;
+}
 uint16_t BugSharePlugin::rs_service_id()const{return rsbugshare::RS_SERVICE_TYPE_BUGSHARE;}
 p3Service* BugSharePlugin::p3_service() const
 {
@@ -80,4 +88,14 @@ void BugSharePlugin::stop()
 }
 QIcon *BugSharePlugin::qt_icon()const{if(!mIcon)mIcon=new QIcon(":/bugshare/gui/images/bugshare-logo.png");return mIcon;}
 MainPage *BugSharePlugin::qt_page()const{if(!mPage)mPage=new BugSharePage();return mPage;}
-QDialog *BugSharePlugin::qt_about_page()const{auto *b=new QMessageBox; b->setWindowTitle("BugShare");b->setText("RetroShare BugShare\nDecentralized bug tracking for your RetroShare profile.");return b;}
+QDialog *BugSharePlugin::qt_about_page() const
+{
+    auto *box = new QMessageBox;
+    box->setWindowTitle("BugShare");
+    box->setText(QObject::tr("<h3>RetroShare BugShare plugin</h3>")
+        + QObject::tr("Version %1.%2.%3 (commit %4)<br/>")
+            .arg(BUGSHARE_VERSION_MAJOR).arg(BUGSHARE_VERSION_MINOR).arg(BUGSHARE_VERSION_BUILD)
+            .arg(BUGSHARE_GIT_REV_NUM, 7, 16, QChar('0'))
+        + QObject::tr("<br/>Decentralized bug tracking for your RetroShare profile."));
+    return box;
+}
