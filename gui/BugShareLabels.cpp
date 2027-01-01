@@ -8,6 +8,7 @@
  *******************************************************************************/
 #include "BugShareLabels.h"
 #include "BugShareFile.h"
+#include "BugShareIndicators.h"
 #include <QApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -200,6 +201,7 @@ void BugShareLabelDelegate::paint(QPainter* painter, const QStyleOptionViewItem&
         rect.setLeft(style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &item, item.widget).right() + 7);
     }
     painter->save();
+    BugShareIndicators::setOpacity(painter, index);
     painter->setPen(item.palette.color(item.state & QStyle::State_Selected ? QPalette::HighlightedText : QPalette::Text));
     BugShareLabels::instance()->paint(painter, rect, labels, item.font);
     painter->restore();

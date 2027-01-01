@@ -49,6 +49,7 @@ SOURCES = BugSharePlugin.cpp \
           gui/BugSharePopup.cpp \
           gui/BugShareProjectDialog.cpp \
           gui/BugShareRepositories.cpp \
+          gui/BugShareSettingsDialog.cpp \
           gui/BugShareStatusColorsDialog.cpp \
           gui/BugShareTimeline.cpp \
           gui/BugShareUserNotify.cpp
@@ -86,6 +87,7 @@ HEADERS = BugSharePlugin.h \
           gui/BugShareProjectDialog.h \
           gui/BugShareRepositories.h \
           gui/BugShareSettings.h \
+          gui/BugShareSettingsDialog.h \
           gui/BugShareStatusColorsDialog.h \
           gui/BugShareTimeline.h \
           gui/BugShareUserNotify.h

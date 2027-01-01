@@ -146,6 +146,7 @@ QJsonObject BugShareIssue::toJson() const
     object["projectId"] = projectId;
     object["id"] = id;
     object["revision"] = revision;
+    if (hidden) object["hidden"] = true;
     return object;
 }
 
@@ -175,6 +176,7 @@ BugShareIssue BugShareIssue::fromJson(const QJsonObject& object)
     issue.projectId = object["projectId"].toString();
     issue.id = object["id"].toString();
     issue.revision = object["revision"].toInt();
+    issue.hidden = object["hidden"].toBool();
     return issue;
 }
 

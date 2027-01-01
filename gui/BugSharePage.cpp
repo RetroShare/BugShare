@@ -13,6 +13,7 @@
 #include "BugShareAvatars.h"
 #include "BugShareBoard.h"
 #include "BugShareCodeView.h"
+#include "BugShareColors.h"
 #include "BugShareExchange.h"
 #include "BugShareFile.h"
 #include "BugShareIndicators.h"
@@ -26,6 +27,7 @@
 #include "BugShareProjectDialog.h"
 #include "BugShareRepositories.h"
 #include "BugShareSettings.h"
+#include "BugShareSettingsDialog.h"
 #include "BugShareSharing.h"
 #include "BugShareStatusColorsDialog.h"
 #include "BugShareTimeline.h"
@@ -386,14 +388,22 @@ QWidget* BugSharePage::createNavigation()
     brand->setFont(brandFont);
     QToolButton* createButton = createIconButton(":/bugshare/gui/images/project-create.png", tr("Create project"), navigation);
     connect(createButton, &QToolButton::clicked, this, &BugSharePage::createProject);
+    QToolButton* settingsButton = createIconButton(":/bugshare/gui/images/settings.png", tr("Settings"), navigation);
+    connect(settingsButton, &QToolButton::clicked, this, &BugSharePage::editSettings);
     QHBoxLayout* brandLayout = new QHBoxLayout;
     brandLayout->setContentsMargins(10, 4, 4, 4);
     brandLayout->setSpacing(8);
     brandLayout->addWidget(brandIcon);
     brandLayout->addWidget(brand);
     brandLayout->addStretch();
-    brandLayout->addWidget(createButton);
+    QHBoxLayout* buttonLayout = new QHBoxLayout;
+    buttonLayout->setSpacing(0);
+    buttonLayout->addWidget(settingsButton);
+    buttonLayout->addWidget(createButton);
+    brandLayout->addLayout(buttonLayout);
     layout->addLayout(brandLayout);
+    // The title must not be cut off with a large font
+    navigation->setMinimumWidth(qMax(200, brandLayout->minimumSize().width() + 16));
 
     // Shown while a project is open
     mProjectNavigation = new QWidget(navigation);
@@ -542,6 +552,7 @@ QWidget* BugSharePage::createContent()
     mFilter = new QLineEdit(mProjectView);
     mFilter->setPlaceholderText(tr("Search issues"));
     connect(mFilter, &QLineEdit::textChanged, this, &BugSharePage::refresh);
+    mShowHidden = BugShareSettingsDialog::showHiddenIssues();
     mColumns = new QPushButton(tr("Columns"), mProjectView);
     mColumns->setToolTip(tr("Choose the columns and the status colors of the list"));
     mMarkAllRead = new QPushButton(tr("Mark all as read"), mProjectView);
@@ -606,6 +617,7 @@ QWidget* BugSharePage::createContent()
     mPanelArea->hide();
     connect(mPanel, &BugShareIssuePanel::saveRequested, this, &BugSharePage::saveIssue);
     connect(mPanel, &BugShareIssuePanel::deleteRequested, this, [this]() { deleteIssue(mPanel->originalIssue(), this); });
+    connect(mPanel, &BugShareIssuePanel::unhideRequested, this, [this]() { unhideIssue(mPanel->originalIssue()); });
     connect(mPanel, &BugShareIssuePanel::closeRequested, this, [this]() { if (leaveIssue()) closeIssue(); });
 
     QSplitter* issueSplitter = new QSplitter(Qt::Horizontal, mProjectView);
@@ -1034,8 +1046,13 @@ void BugSharePage::selectActiveProject()
 }
 
 // Shows what GXS has now
-void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, const QList<BugShareIssue>& issues)
+void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, const QList<BugShareIssue>& loadedIssues)
 {
+    QList<BugShareIssue> issues; // Without the hidden ones
+    for (const BugShareIssue& issue : loadedIssues)
+    {
+        if (!issue.hidden) issues.append(issue);
+    }
     QList<rsbugshare::BugShareProject> joined;
     QList<rsbugshare::BugShareProject> others;
     for (const rsbugshare::BugShareProject& project : loaded)
@@ -1072,7 +1089,7 @@ void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, 
     if (adopted) saveProjects();
     QHash<QString, int> lastNumbers;
     for (const rsbugshare::BugShareProject& project : loaded) lastNumbers.insert(idText(project.groupId), project.lastNumber);
-    mStore.setPublishedIssues(issues, lastNumbers);
+    mStore.setPublishedIssues(loadedIssues, lastNumbers);
     mUnread.clear();
     for (const BugShareIssue& issue : issues)
     {
@@ -1103,10 +1120,12 @@ void BugSharePage::showLoaded(const QList<rsbugshare::BugShareProject>& loaded, 
             {
                 // The key can change if somebody else used it first
                 BugShareIssue issue;
-                if (mStore.findId(mPanel->originalIssue().id, issue)) mSelectedKey = issue.key;
+                const bool hiddenOpen = isHiddenIssueOpen();
+                if (mStore.findId(mPanel->originalIssue().id, issue) || (hiddenOpen && mStore.findHiddenId(mPanel->originalIssue().id, issue))) mSelectedKey = issue.key;
                 const bool exists = mStore.find(mSelectedKey, issue);
                 if (exists && !mPanel->isModified()) openIssue(mSelectedKey);
                 else if (exists) mActivity->setIssue(issue, RsGxsId());
+                else if (hiddenOpen) openIssue(mSelectedKey); // Closes it if it does not exist
                 else
                 {
                     if (mPanel->isModified())
@@ -1319,7 +1338,7 @@ void BugSharePage::publishIssues()
             BugShareIssue current;
             // The user can have edited or deleted the issue meanwhile
             if (mStore.setPublished(issue, id, current)) publishChange(sent, current);
-            else publishFields(sent, reporterFor(sent), BugShareSharing::deletedFields(sent));
+            else publishFields(sent, reporterFor(sent), BugShareSharing::hiddenFields(sent, true));
             // Comments that were written before the issue was published. The new message does not have them.
             for (const BugShareActivity& activity : current.activities)
             {
@@ -1620,6 +1639,7 @@ void BugSharePage::showView(View view)
     }
     mFilter->setPlaceholderText(view == ViewCode ? tr("Search commits") : tr("Search issues"));
     mColumns->setVisible(view == ViewIssues);
+    if (view != ViewIssues && isHiddenIssueOpen()) closeIssue(); // Only the list shows hidden issues
     refresh();
 }
 
@@ -1644,6 +1664,10 @@ void BugSharePage::refresh()
         found.append(issue.key);
     }
     BugShareLabels::instance()->setKnownLabels(projectLabels);
+    for (const BugShareIssue& issue : mStore.hiddenIssues())
+    {
+        if (mView == ViewIssues && mShowHidden && (filter.isEmpty() || matches(issue, filter))) issues.append(issue);
+    }
     switch (mView)
     {
     case ViewTimeline: mTimeline->setIssues(projectIssues, found); break;
@@ -1804,6 +1828,13 @@ void BugSharePage::fillTable(const QList<BugShareIssue>& issues)
             item->setFont(font);
             mTable->setItem(row, column, item);
         }
+        for (int column = 0; column < values.size() && issue.hidden; ++column)
+        {
+            QTableWidgetItem* item = mTable->item(row, column);
+            item->setData(BugShareIndicators::ROLE_HIDDEN, true);
+            item->setForeground(BugShareColors::mix(mTable->palette(), 45));
+            item->setToolTip(tr("Hidden for everyone"));
+        }
         mTable->item(row, ColumnType)->setIcon(QIcon(BugShareIssue::typeIconPath(issue.type)));
         mTable->item(row, ColumnStatus)->setData(BugShareStatusDelegate::ROLE_VALUE, issue.status);
         mTable->item(row, ColumnPriority)->setData(BugSharePriorityDelegate::ROLE_VALUE, issue.priority);
@@ -1895,7 +1926,7 @@ void BugSharePage::deleteIssue(const BugShareIssue& version, QWidget* parent)
     const bool shared = findCurrent(version, issue) ? !issue.id.isEmpty() : !version.id.isEmpty();
     const QString title = shared ? tr("Hide issue") : tr("Delete issue");
     const QString question = shared
-        ? tr("Hide %1 for everyone? This cannot be undone. Its messages stay in the RetroShare network.").arg(version.key)
+        ? tr("Hide %1 for everyone? Its messages stay in the RetroShare network. The project owner and the reporter can unhide it later, with \"Show hidden issues\" in the settings.").arg(version.key)
         : tr("Delete %1 permanently?").arg(version.key);
     if (QMessageBox::question(parent, title, question) != QMessageBox::Yes) return;
     if (!findCurrent(version, issue))
@@ -1917,9 +1948,34 @@ void BugSharePage::deleteIssue(const BugShareIssue& version, QWidget* parent)
         QMessageBox::warning(parent, tr("BugShare"), error);
         return;
     }
-    if (!issue.id.isEmpty()) publishFields(issue, author, BugShareSharing::deletedFields(issue));
+    if (!issue.id.isEmpty()) publishFields(issue, author, BugShareSharing::hiddenFields(issue, true));
     if (!mSelectedKey.isEmpty() && !mStore.find(mSelectedKey, issue)) closeIssue();
     showChange();
+}
+
+// Shows a hidden issue again for everyone. Needs no question, because it can be hidden again.
+void BugSharePage::unhideIssue(const BugShareIssue& version)
+{
+    BugShareIssue issue;
+    if (!mStore.findHiddenId(version.id, issue)) return; // Somebody else was faster
+    const RsGxsId author = editorFor(issue, true);
+    if (author.isNull() || !mStore.unhide(issue.id)) return;
+    publishFields(issue, author, BugShareSharing::hiddenFields(issue, false));
+    showChange();
+}
+
+void BugSharePage::editSettings()
+{
+    BugShareSettingsDialog dialog(this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    mShowHidden = BugShareSettingsDialog::showHiddenIssues();
+    if (!mShowHidden && isHiddenIssueOpen()) closeIssue();
+    if (mActiveProject >= 0) refresh();
+}
+
+bool BugSharePage::isHiddenIssueOpen() const
+{
+    return !mSelectedKey.isEmpty() && mPanel->originalIssue().hidden;
 }
 
 void BugSharePage::selectionChanged()
@@ -2061,7 +2117,7 @@ bool BugSharePage::saveWindow(BugShareIssueWindow* window)
     return true;
 }
 
-// Shows the current version of the issues in their windows. Windows of deleted issues are closed.
+// Shows the current version of the issues in their windows. Windows of deleted and hidden issues are closed.
 void BugSharePage::updateWindows(bool changedByOthers)
 {
     const QList<QPointer<BugShareIssueWindow>> windows = mWindows;
@@ -2090,9 +2146,18 @@ void BugSharePage::showIssueMenu(const QPoint& position)
 {
     const QTableWidgetItem* item = mTable->itemAt(position);
     BugShareIssue issue;
-    if (!item || !mStore.find(item->data(Qt::UserRole).toString(), issue)) return;
+    if (!item) return;
+    const QString key = item->data(Qt::UserRole).toString();
+    const bool hidden = !mStore.find(key, issue);
+    if (hidden && (!mStore.findHidden(key, issue) || editorFor(issue, true).isNull())) return;
     QMenu* menu = new QMenu(mTable);
     menu->setAttribute(Qt::WA_DeleteOnClose);
+    if (hidden)
+    {
+        connect(menu->addAction(tr("Unhide %1 for everyone").arg(issue.key)), &QAction::triggered, this, [this, issue]() { unhideIssue(issue); });
+        menu->popup(mTable->viewport()->mapToGlobal(position));
+        return;
+    }
     // The issue can change while the menu is open
     connect(menu->addAction(tr("Open %1 in a new window").arg(issue.key)), &QAction::triggered, this, [this, issue]()
     {
@@ -2113,7 +2178,7 @@ bool BugSharePage::eventFilter(QObject* object, QEvent* event)
 void BugSharePage::openIssue(const QString& key)
 {
     BugShareIssue issue;
-    if (!mStore.find(key, issue))
+    if (!mStore.find(key, issue) && !(mShowHidden && mStore.findHidden(key, issue)))
     {
         closeIssue();
         return;

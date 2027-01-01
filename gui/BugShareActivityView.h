@@ -57,6 +57,7 @@ private:
         QString newComment; // While another comment is edited
     };
 
+    void showEditorArea();
     static QString issueName(const BugShareIssue& issue);
     void showEditor();
     void updateSend();

@@ -27,14 +27,15 @@ namespace BugShareSharing
     int remainingBytes(const BugShareIssue& issue);
     // True if the change makes an issue too large. An issue that was too large before can still get shorter or get another status.
     bool isTooLarge(const BugShareIssue& before, const BugShareIssue& after);
-    std::map<std::string, std::string> deletedFields(const BugShareIssue& issue);
+    // Hides the issue for everyone, or shows it again
+    std::map<std::string, std::string> hiddenFields(const BugShareIssue& issue, bool hidden);
     std::map<std::string, std::string> commentFields(const BugShareActivity& comment);
     // comment has the new text already
     std::map<std::string, std::string> editedCommentFields(const BugShareActivity& comment);
 
-    // Issues of one project, without the deleted ones and without changes their author was not allowed to make.
+    // Issues of one project, also the hidden ones, but without changes their author was not allowed to make.
     // Everybody can comment, but only edit the own comments.
     QList<BugShareIssue> issues(const rsbugshare::BugShareProject& project, const std::vector<rsbugshare::BugShareBug>& bugs);
-    // Highest number in the keys of a project, with those of the deleted issues
+    // Highest number in the keys of a project, with those of the hidden issues
     int lastNumber(const rsbugshare::BugShareProject& project, const std::vector<rsbugshare::BugShareBug>& bugs);
 }

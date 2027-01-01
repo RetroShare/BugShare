@@ -41,7 +41,7 @@ BugShareIssuePanel::BugShareIssuePanel(QWidget* parent) : QWidget(parent), mUi(n
     connect(mUi->dueChooser, &BugShareDateChooser::dateChanged, this, &BugShareIssuePanel::updateButtons);
     connect(BugShareAvatars::instance(), &BugShareAvatars::loaded, this, [this](const QString& id) { if (id == mIssue.reporterId) updateReporter(); });
     connect(mUi->saveButton, &QPushButton::clicked, this, &BugShareIssuePanel::saveRequested);
-    connect(mUi->deleteButton, &QPushButton::clicked, this, &BugShareIssuePanel::deleteRequested);
+    connect(mUi->deleteButton, &QPushButton::clicked, this, [this]() { if (mIssue.hidden) emit unhideRequested(); else emit deleteRequested(); });
     connect(mUi->closeButton, &QToolButton::clicked, this, &BugShareIssuePanel::closeRequested);
     updateButtons();
 }
@@ -98,6 +98,7 @@ void BugShareIssuePanel::hideCloseButton()
 
 void BugShareIssuePanel::setPermissions(bool canEdit, bool canDelete)
 {
+    canEdit = canEdit && !mIssue.hidden;
     mCanEdit = canEdit;
     mUi->summaryEdit->setReadOnly(!canEdit);
     mUi->descriptionEdit->setReadOnly(!canEdit);
@@ -106,10 +107,12 @@ void BugShareIssuePanel::setPermissions(bool canEdit, bool canDelete)
         field->setEnabled(canEdit);
     }
     mUi->permissionLabel->setVisible(!canEdit);
+    mUi->permissionLabel->setText(!mIssue.hidden ? tr("Only the project owner, the reporter and the assignee can change this issue.")
+        : canDelete ? tr("This issue is hidden for everyone. Unhide it to change it.") : tr("This issue is hidden for everyone. Only the project owner and the reporter can unhide it."));
     mUi->sizeLabel->setVisible(canEdit);
     mUi->saveButton->setVisible(canEdit);
     mUi->deleteButton->setVisible(canDelete);
-    mUi->deleteButton->setText(mIssue.id.isEmpty() ? tr("Delete") : tr("Hide for everyone"));
+    mUi->deleteButton->setText(mIssue.hidden ? tr("Unhide for everyone") : mIssue.id.isEmpty() ? tr("Delete") : tr("Hide for everyone"));
     updateButtons();
 }
 

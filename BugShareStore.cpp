@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QObject>
+#include <QSet>
 
 namespace
 {
@@ -151,13 +152,66 @@ bool BugShareStore::remove(const BugShareIssue& removed, QString* error)
     }
     if (!keepNumber(mIssues[index], error)) return false;
     const QList<BugShareIssue> previous = mIssues;
-    mIssues.removeAt(index);
+    BugShareIssue hidden = mIssues.takeAt(index);
     for (BugShareIssue& issue : mIssues)
     {
         if (issue.projectId == removed.projectId && issue.projectKey == removed.projectKey && issue.epicKey == removed.key) issue.epicKey.clear();
     }
-    if (save(error)) return true;
+    if (save(error))
+    {
+        if (hidden.id.isEmpty()) return true;
+        hidden.hidden = true;
+        ++hidden.revision;
+        mHiddenIssues.append(hidden);
+        return true;
+    }
     mIssues = previous;
+    return false;
+}
+
+QList<BugShareIssue> BugShareStore::hiddenIssues() const
+{
+    QList<BugShareIssue> issues;
+    for (const BugShareIssue& issue : mHiddenIssues)
+    {
+        if (issue.projectId == mProjectId && issue.projectKey == mProjectKey) issues.append(issue);
+    }
+    return issues;
+}
+
+bool BugShareStore::findHidden(const QString& key, BugShareIssue& issue) const
+{
+    for (const BugShareIssue& candidate : hiddenIssues())
+    {
+        if (candidate.key != key) continue;
+        issue = candidate;
+        return true;
+    }
+    return false;
+}
+
+bool BugShareStore::findHiddenId(const QString& id, BugShareIssue& issue) const
+{
+    for (const BugShareIssue& candidate : mHiddenIssues)
+    {
+        if (id.isEmpty() || candidate.id != id) continue;
+        issue = candidate;
+        return true;
+    }
+    return false;
+}
+
+bool BugShareStore::unhide(const QString& id)
+{
+    for (int i = 0; i < mHiddenIssues.size(); ++i)
+    {
+        if (id.isEmpty() || mHiddenIssues[i].id != id) continue;
+        BugShareIssue issue = mHiddenIssues.takeAt(i);
+        issue.hidden = false;
+        ++issue.revision;
+        mIssues.append(issue);
+        return true;
+    }
     return false;
 }
 
@@ -167,7 +221,7 @@ bool BugShareStore::keepNumber(const BugShareIssue& issue, QString* error)
     const int number = issue.keyNumber();
     if (!issue.id.isEmpty())
     {
-        // GXS keeps the messages of a deleted issue, so this is only needed until they are loaded again
+        // GXS keeps the messages of a hidden issue, so this is only needed until they are loaded again
         if (BugShareIssue::isCountedNumber(number, all(issue.projectId, issue.projectKey).size())) mPublishedNumbers[issue.projectId] = qMax(number, mPublishedNumbers.value(issue.projectId));
         return true;
     }
@@ -188,12 +242,19 @@ void BugShareStore::setPublishedIssues(const QList<BugShareIssue>& issues, const
     {
         if (issue.id.isEmpty()) unpublished.append(issue);
     }
-    mIssues = issues;
+    mIssues.clear();
+    mHiddenIssues.clear();
+    QSet<QString> hiddenKeys;
+    for (const BugShareIssue& issue : issues)
+    {
+        (issue.hidden ? mHiddenIssues : mIssues).append(issue);
+        if (issue.hidden) hiddenKeys.insert(issue.projectId + "/" + issue.key);
+    }
     bool keysChanged = false;
     for (int i = 0; i < unpublished.size(); ++i)
     {
         BugShareIssue issue = unpublished[i];
-        if (!issue.projectId.isEmpty() && indexOf(issue.projectId, issue.projectKey, issue.key) >= 0)
+        if (!issue.projectId.isEmpty() && (indexOf(issue.projectId, issue.projectKey, issue.key) >= 0 || hiddenKeys.contains(issue.projectId + "/" + issue.key)))
         {
             // Somebody else published an issue with this key first
             mIssues.append(unpublished.mid(i));

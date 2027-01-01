@@ -21,6 +21,7 @@
 - Search by key, summary, status, labels, description, assignee and reporter.
 - Click a column to sort the list, and drag a column to move it. BugShare remembers the sorting, the order and the widths.
 - Show or hide the optional columns in the *Columns* menu: Reporter, Created date, Updated date and Due date.
+- Turn on *Show hidden issues* in the settings (the gear button beside the BugShare title) to see the issues that were hidden for everyone, in grey. Right-click or open a hidden issue to unhide it.
 - Change the color of every status with *Status colors* in the same menu.
 
 ### Board
@@ -60,9 +61,9 @@ In a project for a circle, the owner, the reporters and the assignees must be me
 | Report issues | Yes | Yes | Yes | Yes |
 | Comment | Yes | Yes | Yes | Yes |
 | Change an issue | Yes | Yes | Yes | No |
-| Hide an issue for everyone | Yes | Yes | No | No |
+| Hide and unhide an issue for everyone | Yes | Yes | No | No |
 
-A shared issue cannot be deleted, because RetroShare keeps its messages. Hiding it cannot be undone. An issue that is not shared yet is really deleted.
+A shared issue cannot be deleted, because RetroShare keeps its messages. Hiding it can be undone, but friends need a version of BugShare with *Show hidden issues* to see it again. An issue that is not shared yet is really deleted.
 
 Only the author can edit a comment. Comments cannot be deleted, and the earlier text of an edited comment stays in the network.
 

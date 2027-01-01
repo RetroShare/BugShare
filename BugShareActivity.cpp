@@ -83,6 +83,7 @@ QStringList BugShareActivity::texts() const
             else if (change.toId == authorId && !authorId.isEmpty()) result.append(tr("assigned this issue to themselves"));
             else result.append(tr("assigned this issue to %1").arg(name));
         }
+        else if (change.field == "hidden") result.append(change.to.isEmpty() ? tr("unhid this issue") : tr("hid this issue for everyone"));
         else if (change.field == "description") result.append(change.to.isEmpty() ? tr("removed the description") : tr("changed the description"));
         else if (change.to.isEmpty()) result.append(tr("removed %1").arg(fieldName(change.field)));
         else if (change.from.isEmpty()) result.append(tr("set %1 to %2").arg(fieldName(change.field), displayValue(change.field, change.to)));

@@ -15,7 +15,7 @@
 class QComboBox;
 namespace Ui { class BugShareIssuePanel; }
 
-// Shows one bug beside the Issues list or the Board and lets the user edit or delete it
+// Shows one bug beside the Issues list or the Board and lets the user edit, delete or hide it
 class BugShareIssuePanel : public QWidget
 {
     Q_OBJECT
@@ -31,12 +31,14 @@ public:
     BugShareIssue originalIssue() const;
     // In a window of its own the window has the close button
     void hideCloseButton();
+    // A hidden issue cannot be edited. canDelete is also the right to hide and unhide.
     void setPermissions(bool canEdit, bool canDelete);
     BugShareIssue issue() const;
     bool isModified() const;
 signals:
     void saveRequested();
     void deleteRequested();
+    void unhideRequested();
     void closeRequested();
 private slots:
     void updateButtons();

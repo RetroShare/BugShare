@@ -41,8 +41,9 @@ A shared project is a GXS group. An issue is a message in that group, and every 
 
 - Issues, comments and changes are signed with the GXS identity of their author. Changes from anybody without the right to make them are ignored. See [who can do what](Features.md#who-can-do-what).
 - An edited comment is sent as another message, because a message cannot be changed or removed from the network.
+- Hiding an issue sends a mark, and unhiding it sends another one. The later mark counts. Versions of BugShare without *Show hidden issues* do not know the second mark, so the issue stays hidden there.
 - If the owner chooses another of their own identities, the changes made with the former identity stay valid.
-- If two people use the same key at the same time, the later issue gets an addition, such as `BUG-5-a1b2c3`.
+- If two people use the same key at the same time, the later issue gets an addition, such as `BUG-5-a1b2c3`. If only one of them is hidden, the hidden one gets it.
 - The label colors and the RetroGit repository are part of the project.
 
 ## Saved files

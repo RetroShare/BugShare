@@ -44,6 +44,7 @@ struct BugShareIssue
     int revision = 0;   // Number of the latest change
     bool unread = false; // New or changed by somebody else, and not opened yet
     bool isNew = false; // The issue itself is unread, and not only a change
+    bool hidden = false; // Hidden for everyone by the project owner or the reporter
 
     QJsonObject toJson() const;
     static BugShareIssue fromJson(const QJsonObject& object);

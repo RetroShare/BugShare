@@ -54,6 +54,7 @@
 | `gui/BugShareProjectDialog.*` | Dialog to create or edit a project |
 | `gui/BugShareRepositories.*` | Repositories and commits of the RetroGit plugin |
 | `gui/BugShareSettings.h` | Settings file of BugShare in the RetroShare profile |
+| `gui/BugShareSettingsDialog.*` | Settings window |
 | `gui/BugShareStatusColorsDialog.*` | Setting for the status colors |
 | `gui/BugShareTimeline.*` | Timeline with a bar per issue |
 | `gui/BugShareUserNotify.*` | Number of unread issues on the BugShare button of RetroShare |

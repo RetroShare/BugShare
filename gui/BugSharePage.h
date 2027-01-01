@@ -82,6 +82,7 @@ private slots:
     void shareLabelColors();
     void unsubscribeProject();
     void showRepositories();
+    void editSettings();
 private:
     enum View { ViewTimeline, ViewBoard, ViewIssues, ViewCode };
 
@@ -133,7 +134,10 @@ private:
     void openIssue(const QString& key);
     // These work on an issue of any project. The parent is for the messages.
     bool changeIssue(const BugShareIssue& before, const BugShareIssue& after, QWidget* parent);
+    // Hides the issue if it is shared
     void deleteIssue(const BugShareIssue& version, QWidget* parent);
+    void unhideIssue(const BugShareIssue& version);
+    bool isHiddenIssueOpen() const;
     // Adds the comment in the view, or saves the one that is edited there
     void addComment(BugShareActivityView* view, const BugShareIssue& version);
     void showChange();
@@ -158,6 +162,7 @@ private:
     QPointer<BugShareLink> mLink; // Belongs to the application
     bool mPublishingIssue = false;
     bool mLoadedOnce = false;
+    bool mShowHidden = false; // Hidden issues are in the Issues list
     QSet<QString> mPublishingProjects; // Keys
     QSet<QString> mChangedProjects; // Keys of those that were changed while they were being published
     QSet<QString> mSkippedIssues; // Issues that could not be published, by issueName()

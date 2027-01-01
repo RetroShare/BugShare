@@ -24,7 +24,8 @@ namespace
     const char* const FIELD_CREATED = "created";
     const char* const FIELD_EPIC_ID = "epicId";
     const char* const FIELD_REVISION = "revision";
-    const char* const FIELD_DELETED = "deleted";
+    const char* const FIELD_HIDDEN = "deleted"; // Its name is older than the option to show hidden issues
+    const char* const FIELD_UNHIDDEN = "unhidden"; // Versions without this feature ignore it
     const char* const CHANGEABLE_FIELDS[] = {"summary", "description", "type", "status", "priority", "severity", "assignee", "assigneeId", "labels", "startDate", "dueDate"};
     const char* const FIELD_COMMENT = "comment";
     // An edit does not use the fields "comment" and "revision", so versions without this feature ignore it
@@ -144,9 +145,9 @@ bool BugShareSharing::isTooLarge(const BugShareIssue& before, const BugShareIssu
     return remaining < 0 && remaining < remainingBytes(before);
 }
 
-std::map<std::string, std::string> BugShareSharing::deletedFields(const BugShareIssue& issue)
+std::map<std::string, std::string> BugShareSharing::hiddenFields(const BugShareIssue& issue, bool hidden)
 {
-    return {{FIELD_DELETED, "1"}, {FIELD_REVISION, std::to_string(qMin(issue.revision, MAX_REVISION - 1) + 1)}};
+    return {{hidden ? FIELD_HIDDEN : FIELD_UNHIDDEN, "1"}, {FIELD_REVISION, std::to_string(qMin(issue.revision, MAX_REVISION - 1) + 1)}};
 }
 
 std::map<std::string, std::string> BugShareSharing::commentFields(const BugShareActivity& comment)
@@ -175,7 +176,7 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
     const QRegularExpression format = keyFormat(projectKey);
     QList<BugShareIssue> result;
     QHash<QString, QString> epicIds; // Epic ID by issue ID
-    QHash<QString, QString> keys;    // Key by issue ID
+    QHash<QString, QString> keys;    // Key by issue ID, without the hidden issues
     QSet<QString> usedKeys;
     for (const BugShareBug* root : roots)
     {
@@ -184,7 +185,7 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
         rstime_t updated = root->time;
         int latestRevision = 0;
         bool unread = root->unread;
-        bool deleted = false;
+        bool hidden = false;
         QList<BugShareActivity> activities;
         std::vector<const BugShareBug*> commentEdits;
         std::vector<const BugShareBug*>& issueChanges = changes[root->messageId];
@@ -209,17 +210,19 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
             }
             const bool full = project.hasOwner(change->authorId) || change->authorId == root->authorId;
             if (!full && change->authorId.toStdString() != object["assigneeId"].toString().toStdString()) continue;
-            if (full && change->fields.count(FIELD_DELETED)) deleted = true;
+            const bool wasHidden = hidden;
+            if (full && change->fields.count(FIELD_HIDDEN)) hidden = true;
+            else if (full && change->fields.count(FIELD_UNHIDDEN)) hidden = false;
             const BugShareIssue before = withEpicId(object);
             applyFields(*change, object);
             BugShareActivity activity = toActivity(*change);
             activity.changes = BugShareActivity::changesBetween(before, withEpicId(object));
+            if (hidden != wasHidden) activity.changes.append({"hidden", wasHidden ? "1" : "", hidden ? "1" : "", QString(), QString()});
             if (!activity.changes.isEmpty()) activities.append(activity);
             updated = qMax(updated, change->time);
             latestRevision = revision(*change);
             unread = unread || change->unread;
         }
-        if (deleted) continue;
 
         // The last edit counts. They are read after all comments, because the clocks of two computers can differ.
         std::stable_sort(commentEdits.begin(), commentEdits.end(), [](const BugShareBug* a, const BugShareBug* b) { return editNumber(*a) < editNumber(*b); });
@@ -245,6 +248,7 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
         issue.projectKey = projectKey;
         issue.reporterId = QString::fromStdString(root->authorId.toStdString());
         issue.revision = latestRevision;
+        issue.hidden = hidden;
         issue.unread = unread;
         issue.isNew = root->unread;
         issue.created = createdTime(*root);
@@ -252,14 +256,21 @@ QList<BugShareIssue> BugShareSharing::issues(const BugShareProject& project, con
         std::stable_sort(activities.begin(), activities.end(), [](const BugShareActivity& a, const BugShareActivity& b) { return a.time < b.time; });
         issue.activities = activities;
 
-        // Two people can use the same key at the same time. The later issue gets an addition.
         issue.key = field(*root, FIELD_KEY);
         if (!format.match(issue.key).hasMatch()) issue.key = projectKey + "-" + issue.id.left(6);
-        if (usedKeys.contains(issue.key)) issue.key += "-" + issue.id.left(6);
-        usedKeys.insert(issue.key);
-        keys.insert(issue.id, issue.key);
         epicIds.insert(issue.id, object[FIELD_EPIC_ID].toString());
         result.append(issue);
+    }
+    // Two people can use the same key at the same time. The later issue gets an addition, or the hidden one.
+    for (const bool hidden : {false, true})
+    {
+        for (BugShareIssue& issue : result)
+        {
+            if (issue.hidden != hidden) continue;
+            if (usedKeys.contains(issue.key)) issue.key += "-" + issue.id.left(6);
+            usedKeys.insert(issue.key);
+            if (!hidden) keys.insert(issue.id, issue.key);
+        }
     }
     for (BugShareIssue& issue : result)
     {

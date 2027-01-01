@@ -179,6 +179,11 @@ bool BugShareIndicators::showSize(QLabel* label, const BugShareIssue& before, co
     return !BugShareSharing::isTooLarge(before, after);
 }
 
+void BugShareIndicators::setOpacity(QPainter* painter, const QModelIndex& index)
+{
+    if (index.data(ROLE_HIDDEN).toBool()) painter->setOpacity(0.45);
+}
+
 int BugShareIndicators::statusWidth(const QFont& font)
 {
     const QFontMetrics metrics(tagFont(font));
@@ -200,8 +205,11 @@ void BugSharePriorityDelegate::paint(QPainter* painter, const QStyleOptionViewIt
     paintCell(painter, item);
     QRect icon(0, 0, ICON_SIZE, ICON_SIZE);
     icon.moveCenter(item.rect.center());
+    painter->save();
+    BugShareIndicators::setOpacity(painter, index);
     // The colors are hard to see on the selection
     paintPriority(painter, icon, priority, item.state & QStyle::State_Selected ? item.palette.color(QPalette::HighlightedText) : QColor());
+    painter->restore();
 }
 
 void BugShareStatusDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
@@ -220,6 +228,7 @@ void BugShareStatusDelegate::paint(QPainter* painter, const QStyleOptionViewItem
     const QRect tag(item.rect.left() + CELL_MARGIN, item.rect.top() + (item.rect.height() - height) / 2, width, height);
     const QColor background = BugShareIndicators::statusColor(index.data(ROLE_VALUE).toString(), item.palette);
     painter->save();
+    BugShareIndicators::setOpacity(painter, index);
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
     painter->setBrush(background);

@@ -17,6 +17,7 @@ struct BugShareIssue;
 // Arrow icons for the priorities and colored tags for the statuses
 namespace BugShareIndicators
 {
+    const int ROLE_HIDDEN = Qt::UserRole + 12; // True in the cells of a hidden issue
     // Empty if this version does not know the priority
     QIcon priorityIcon(const QString& priority);
     // The color of a status: the one the user has chosen, or the default for a light or dark palette
@@ -25,6 +26,8 @@ namespace BugShareIndicators
     // Text color that suits a tag of this color
     QColor statusTextColor(const QColor& background);
     void setStatusColor(const QString& status, const QColor& color);
+    // Hidden issues are pale in the list. Call this after the background of the cell was painted.
+    void setOpacity(QPainter* painter, const QModelIndex& index);
     // Shows how many bytes can still be added to the issue, or that it is too large. Returns false if it must not be saved.
     bool showSize(QLabel* label, const BugShareIssue& before, const BugShareIssue& after);
     // Width of a column that has room for every status

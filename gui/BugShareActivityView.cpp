@@ -128,7 +128,7 @@ BugShareActivityView::BugShareActivityView(QWidget* parent) : QWidget(parent), m
 
     connect(mTabs, &QTabBar::currentChanged, this, [this]()
     {
-        mEditor->setVisible(mTabs->currentIndex() == TabComments);
+        showEditorArea();
         mLimit = ROWS;
         showActivities();
     });
@@ -160,7 +160,14 @@ void BugShareActivityView::setIssue(const BugShareIssue& issue, const RsGxsId& p
         mListArea->verticalScrollBar()->setValue(0);
     }
     mIssue = issue;
+    showEditorArea();
     showActivities();
+}
+
+// Nobody would see a new comment on a hidden issue
+void BugShareActivityView::showEditorArea()
+{
+    mEditor->setVisible(mTabs->currentIndex() == TabComments && !mIssue.hidden);
 }
 
 void BugShareActivityView::setCommits(const QList<BugShareRepositories::Commit>& commits)
@@ -265,7 +272,7 @@ void BugShareActivityView::showActivities()
     }
     mTabs->setTabText(TabComments, commentCount > 0 ? tr("Comments (%1)").arg(commentCount) : tr("Comments"));
 
-    QJsonArray shown{mTabs->currentIndex(), mLimit, issueName(mIssue)};
+    QJsonArray shown{mTabs->currentIndex(), mLimit, issueName(mIssue), mIssue.hidden};
     for (const BugShareActivity& activity : activities)
     {
         shown.append(activity.toJson());
@@ -381,7 +388,7 @@ QWidget* BugShareActivityView::createRow(const BugShareActivity& activity)
     header->addWidget(name, 1);
     header->addWidget(time);
     // A comment that is still being sent has no ID that the edit could refer to
-    if (activity.isComment() && isOwn(activity.authorId) && (mIssue.id.isEmpty() || !activity.id.isEmpty()))
+    if (!mIssue.hidden && activity.isComment() && isOwn(activity.authorId) && (mIssue.id.isEmpty() || !activity.id.isEmpty()))
     {
         QToolButton* edit = new QToolButton(row);
         edit->setText(tr("Edit"));
